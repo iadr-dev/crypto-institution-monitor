@@ -35,6 +35,7 @@ On top of that, each position gets an **entry check** for anyone thinking about 
 - **Funding for this side:** whether holding this side currently pays or receives funding, as %/h and APR.
 - **Cost to copy:** estimated slippage to copy at $10k / $100k / $1M, from the live order book.
 - **Nearest whale exit:** their stop-loss, take-profit or trailing-stop orders, with distance.
+- **Smart money:** a group of 30 consistently profitable traders picked from Hyperliquid's leaderboard, how they are positioned per coin, and a leaderboard **rank badge** on each tracked whale. See [Smart money](#smart-money).
 - Plus open-interest share, premium to oracle, the wallet's 7d / 30d / all-time PnL and 30-day win rate, how each trade was executed (taker, maker or TWAP, with fill count), a **BTC consensus** card for the 3 BTC wallets, and a **position-size calculator**.
 
 > **Disclaimer.** This is a monitoring tool only. It reads public on-chain data, which can be delayed, incomplete or wrong. Nothing it shows is financial advice or a recommendation to trade. You are responsible for your own decisions.
@@ -98,7 +99,7 @@ backend/
     services/tracker.py  state store + change notification
     telegram/            client (retries) · bot (commands, outbox) · formatting · preferences
     api/routes.py        /api/health, /api/dashboard, /api/stream
-  tests/                 72 tests: domain, parsing, intel features, history, bot, API
+  tests/                 100 tests: domain, parsing, intel features, history, smart money, bot, API
   pyproject.toml, uv.lock  dependencies (managed with uv)
 web/                     desktop/tablet dashboard (no build step)
   shared/                shared by web and mobile:
@@ -179,6 +180,7 @@ The bot replies only to chats listed in `TELEGRAM_CHAT_IDS`. Any other chat gets
 | `/alerts on` / `/alerts off` | Push alerts for this chat |
 | `/mute BTC Flip` / `/unmute BTC Flip` | Silence one wallet. Loose names work: `btc_flip`, `hype`, or an address prefix |
 | `/wallets` | List the wallets with their mute state and explorer links |
+| `/smart` | Smart-money net positioning for the top 5 coins |
 | `/help` | Show the commands |
 
 | Alert | When it fires |
@@ -233,6 +235,29 @@ Pick a whale on the left (or tap a card on the phone) to open its detail. **Over
 The **24-hour sparkline** is rebuilt from Hyperliquid's 30-minute price candles and the whale's *current* liquidation price, so it is complete right after a restart. If the whale added margin or resized during the day, the earlier part of the line is an approximation. It always ends at the live value shown beside it.
 
 These are estimates to support your own judgement, not trading advice.
+
+---
+
+## Smart money
+
+Every 6 hours the app downloads Hyperliquid's public leaderboard (about 48,700 accounts) and vault list, and picks a group of **30 traders** (`SMART_MONEY_COHORT_SIZE`) who pass all of these filters:
+
+| Filter | Why |
+|---|---|
+| Account ≥ $1M | Real size |
+| Positive 30-day PnL | Currently winning |
+| 30-day volume ≥ $1M | Actually trades (removes accounts whose "PnL" is just assets they hold) |
+| Volume ≤ 200 × PnL | Not a market maker |
+| Earlier profit ≥ half of this month's | Not one lucky month |
+| Not a vault, not one of the 6 tracked whales | Vaults pool many traders; the 6 are shown separately |
+
+About 250 accounts pass; the top 30 by 30-day ROI form the group. Their positions are refreshed every 60 s.
+
+- **Smart-money card** (under BTC consensus): per coin, how many of the 30 are long vs short, net USD, and the lean (long ≥ 65% of notional, short ≤ 35%, otherwise mixed).
+- **Leaderboard** tab in the detail panel (and on mobile): the 30, with 30-day ROI and PnL, account value and current positions. Read-only, no alerts.
+- **Rank badge** on each tracked whale, e.g. `#13 · 30d`: its rank by 30-day PnL among all leaderboard accounts. Green for the top 1%, red for the bottom 10%.
+
+Past profit is filtered, not guaranteed: a strong month can still be luck. Most leaderboard accounts have no public name, so they show as shortened addresses.
 
 ---
 
@@ -300,6 +325,7 @@ All of them are optional. Locally, copy `.env.example` to `.env` in the repo roo
 | `RECONCILE_INTERVAL_S` | `60` | REST position re-check while the WebSocket is healthy |
 | `FALLBACK_POLL_INTERVAL_S` | `10` | REST poll interval while the WebSocket is down |
 | `REST_WEIGHT_BUDGET_PER_MIN` | `800` | Our own REST budget (Hyperliquid allows 1200 per IP) |
+| `SMART_MONEY_COHORT_SIZE` | `30` | How many leaderboard traders the smart-money view follows (1–100). Each costs 2 REST weight per minute |
 | `LOG_LEVEL` | `INFO` | `DEBUG` for more detail |
 | `DATA_DIR` | `<repo>/data` | Where chat preferences are stored. Mount a volume here |
 
@@ -311,11 +337,13 @@ Hyperliquid allows **1200 request weight per minute per IP**. `clearinghouseStat
 
 | Mode | What runs | REST weight/min |
 |---|---|---|
-| WebSocket healthy (normal) | Position re-check every 60 s, market stats every 30 s, order books for held coins every 15 s, 24h candles for held coins every 5 min, one wallet's track record every 2.5 min | ~115–155 |
+| WebSocket healthy (normal) | Position re-check every 60 s, market stats every 30 s, order books for held coins every 15 s, 24h candles for held coins every 5 min, one wallet's track record every 2.5 min, smart-money positions (30 wallets) every 60 s | ~175–215 |
 | WebSocket down (fallback) | The above, plus positions every 10 s and fills, ledger and open orders every 60 s | ~500–560 |
 | Startup | One-time load of positions, market stats, open orders and 24h of history | ~400 once |
 
 The local budget (`REST_WEIGHT_BUDGET_PER_MIN`, 800) caps the worst case well under the exchange limit.
+
+The leaderboard (40 MB) and vault list (14 MB) come from Hyperliquid's statistics host, outside the REST weight limit, every 6 hours. Parsing them takes about 10 s in a worker thread and briefly raises memory to about 300 MB, which settles back to about 90 MB. Hosts with at least 512 MB of RAM are fine.
 
 **Recommended intervals.** Keep the defaults. Push gives about 1 s latency. In fallback mode, 10 s is the fastest interval that still leaves a 4× margin under the limit, even with other tools on the same IP. A local token bucket (`REST_WEIGHT_BUDGET_PER_MIN`) keeps us from ever triggering a 429.
 
