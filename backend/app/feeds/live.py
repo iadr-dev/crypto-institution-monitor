@@ -1,27 +1,40 @@
-"""Live feed: websocket push for latency, REST for bootstrap, reconciliation and fallback.
+"""Live feed: websocket push for latency, REST for bootstrap, reconciliation, slow context and fallback.
 
-Weight budget (limit 1200/min per IP, 6 wallets):
-  * websocket healthy  -> reconcile positions every `reconcile_interval_s` (default 60 s): ~14 weight/min
-  * websocket down     -> poll positions every `fallback_interval_s` (default 10 s): ~84 weight/min
-                          plus fills + ledger every 60 s: ~240-300 weight/min
-Worst case stays near a quarter of the limit, leaving room for restarts and other tools on the same IP.
+Weight budget (rest_client WeightBudget 800/min, exchange limit 1200/min per IP, 6 wallets, ~4 coins held):
+  * reconcile positions every 60 s (clearinghouseState, weight 2 each)         ~12/min
+  * market context every 30 s (metaAndAssetCtxs, weight 20)                    ~40/min
+  * order books every 15 s for held coins (l2Book, weight 2, ~4 coins)         ~32/min
+  * track record, one wallet every 2.5 min (portfolio 20 + fills 20 + 1 per
+    20 fills, up to 2000 fills)                                               ~16-56/min
+  => websocket healthy: ~100-140 weight/min
+  * websocket down: positions every 10 s (+60), fills + ledger + open orders every 60 s
+    (6 x (20+20+20) = +360 incl. fill paging), marks arrive with the 30 s market refresh
+  => worst case ~500-560 weight/min, still under the 800 budget, leaving headroom for restarts.
+Exit orders and marks ride the websocket (openOrders per wallet, fastAssetCtxs): no REST weight.
 """
 
 from __future__ import annotations
 
 import asyncio
+import itertools
 import logging
 import time
+from collections.abc import Awaitable, Callable
 from functools import partial
 from typing import Any
 
 from app.domain.actions import DAY_MS
 from app.hyperliquid.parsing import (
     parse_clearinghouse_state,
+    parse_fast_asset_ctxs,
     parse_fill,
     parse_ledger_update,
     parse_many,
-    parse_mids,
+    parse_market_contexts,
+    parse_meta_quotes,
+    parse_open_order,
+    parse_order_book,
+    parse_track_record,
 )
 from app.hyperliquid.rest_client import HyperliquidRestClient, HyperliquidUnavailable
 from app.hyperliquid.ws_client import HyperliquidStream, wallet_subscriptions
@@ -31,6 +44,12 @@ log = logging.getLogger(__name__)
 
 WS_HEALTHY_WITHIN_S = 20.0
 HISTORY_POLL_INTERVAL_S = 60.0
+MARKET_INTERVAL_S = 30.0
+BOOK_INTERVAL_S = 15.0
+TRACK_INTERVAL_S = 15 * 60.0  # full refresh cycle; wallets are spread evenly across it
+TRACK_WARMUP_GAP_S = 5.0  # gap between wallets on the first pass, so the dashboard fills quickly but never bursts
+TRACK_WINDOW_MS = 30 * DAY_MS
+_REFRESH_ERRORS = (HyperliquidUnavailable, KeyError, IndexError, TypeError, ValueError)
 
 
 class LiveFeed:
@@ -55,6 +74,9 @@ class LiveFeed:
         async with asyncio.TaskGroup() as group:
             group.create_task(self._consume_stream())
             group.create_task(self._poll_loop())
+            group.create_task(self._every(MARKET_INTERVAL_S, self._refresh_market, "market context", run_first=False))
+            group.create_task(self._every(BOOK_INTERVAL_S, self._refresh_books, "order books"))
+            group.create_task(self._track_loop())
 
     # --- websocket ----------------------------------------------------------------------------
 
@@ -74,8 +96,8 @@ class LiveFeed:
 
     def _dispatch(self, channel: str, data: Any) -> None:
         match channel:
-            case "allMids":
-                self._tracker.apply_mids(parse_mids(data["mids"]))
+            case "fastAssetCtxs":
+                self._tracker.apply_quotes(*parse_fast_asset_ctxs(data))
             case "clearinghouseState":
                 self._tracker.apply_account(data["user"], parse_clearinghouse_state(data["clearinghouseState"]))
             case "userFills":
@@ -84,6 +106,9 @@ class LiveFeed:
                 user = data["user"]
                 updates = data.get("nonFundingLedgerUpdates", ())
                 self._tracker.apply_actions(user, parse_many(updates, partial(parse_ledger_update, address=user)))
+            case "openOrders":
+                if not data.get("dex"):  # default dex only
+                    self._tracker.apply_orders(data["user"], parse_many(data.get("orders", ()), parse_open_order))
             case "error":
                 log.error("Websocket error message: %s", data)
 
@@ -94,6 +119,8 @@ class LiveFeed:
         while True:
             try:
                 await self._refresh_positions()
+                await self._refresh_market()
+                await self._refresh_orders()
                 await self._refresh_history()
                 log.info("Bootstrap complete for %d wallets", len(self._addresses))
                 return
@@ -118,13 +145,13 @@ class LiveFeed:
                         self._tracker.set_feed_status("rest-fallback", connected=True)
                 if not healthy and now - last_history >= HISTORY_POLL_INTERVAL_S:
                     last_history = now
+                    await self._refresh_orders()
                     await self._refresh_history()
             except HyperliquidUnavailable:
                 log.exception("REST poll failed")
                 self._tracker.set_feed_status("rest-fallback", connected=False)
 
     async def _refresh_positions(self) -> None:
-        self._tracker.apply_mids(parse_mids(await self._rest.all_mids()))
         states = await asyncio.gather(*(self._rest.clearinghouse_state(a) for a in self._addresses))
         for address, state in zip(self._addresses, states, strict=True):
             self._tracker.apply_account(address, parse_clearinghouse_state(state))
@@ -136,3 +163,49 @@ class LiveFeed:
             ledger = await self._rest.ledger_updates(address, since)
             self._tracker.apply_actions(address, parse_many(fills, parse_fill))
             self._tracker.apply_actions(address, parse_many(ledger, partial(parse_ledger_update, address=address)))
+
+    async def _refresh_market(self) -> None:
+        raw = await self._rest.meta_and_asset_ctxs()
+        self._tracker.apply_market(parse_market_contexts(raw))
+        if not self._ws_healthy:  # websocket quotes are fresher; REST only fills in while it is down or not yet connected
+            self._tracker.apply_quotes(*parse_meta_quotes(raw))
+
+    async def _refresh_orders(self) -> None:
+        orders = await asyncio.gather(*(self._rest.frontend_open_orders(a) for a in self._addresses))
+        for address, raw in zip(self._addresses, orders, strict=True):
+            self._tracker.apply_orders(address, parse_many(raw, parse_open_order))
+
+    async def _refresh_books(self) -> None:
+        for coin in sorted(self._tracker.watched_coins):
+            self._tracker.apply_book(parse_order_book(await self._rest.l2_book(coin)))
+
+    async def _refresh_track_record(self, address: str) -> None:
+        since = now_ms() - TRACK_WINDOW_MS
+        portfolio = await self._rest.portfolio(address)
+        fills = await self._rest.user_fills_by_time(address, since, aggregate=False)
+        self._tracker.apply_track_record(address, parse_track_record(portfolio, fills, now_ms()))
+
+    async def _track_loop(self) -> None:
+        """One wallet at a time: quick on the first pass, then evenly spread over TRACK_INTERVAL_S."""
+        stagger = TRACK_INTERVAL_S / len(self._addresses)
+        loaded: set[str] = set()
+        for address in itertools.cycle(self._addresses):
+            try:
+                await self._refresh_track_record(address)
+                loaded.add(address)
+            except _REFRESH_ERRORS as exc:
+                log.warning("Track record refresh failed for %s: %s", address, exc)
+            await asyncio.sleep(stagger if len(loaded) == len(self._addresses) else TRACK_WARMUP_GAP_S)
+
+    async def _every(
+        self, interval_s: float, refresh: Callable[[], Awaitable[None]], label: str, run_first: bool = True
+    ) -> None:
+        """Run a slow-context refresh forever; one failed cycle is logged and the next one tries again."""
+        if not run_first:
+            await asyncio.sleep(interval_s)
+        while True:
+            try:
+                await refresh()
+            except _REFRESH_ERRORS as exc:
+                log.warning("%s refresh failed: %s", label, exc)
+            await asyncio.sleep(interval_s)

@@ -24,12 +24,13 @@ IDLE_TIMEOUT_S = 45.0
 
 
 def wallet_subscriptions(addresses: Sequence[str]) -> list[dict[str, Any]]:
-    subscriptions: list[dict[str, Any]] = [{"type": "allMids"}]
+    subscriptions: list[dict[str, Any]] = [{"type": "fastAssetCtxs"}]
     for user in addresses:
         subscriptions += [
             {"type": "clearinghouseState", "user": user},
             {"type": "userFills", "user": user, "aggregateByTime": True},
             {"type": "userNonFundingLedgerUpdates", "user": user},
+            {"type": "openOrders", "user": user},
         ]
     return subscriptions
 
