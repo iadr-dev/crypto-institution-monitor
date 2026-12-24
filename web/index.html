@@ -3,10 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b0e14" />
+    <meta name="theme-color" content="#0a0d13" />
     <title>Hyperliquid Whale Monitor</title>
     <link rel="icon" href="/favicon.png" type="image/png" sizes="64x64" />
     <link rel="stylesheet" href="/shared/theme.css" />
+    <link rel="stylesheet" href="/shared/components.css" />
     <link rel="stylesheet" href="/styles.css" />
     <script type="module" src="/app.js"></script>
   </head>
@@ -15,81 +16,76 @@
       <div class="brand">
         <img class="brand-mark" src="/logo-mark.png" width="36" height="36" alt="" />
         <div>
-          <h1>Whale Monitor</h1>
-          <p class="dim">Hyperliquid · <span id="wallet-count">6</span> wallets</p>
+          <h1 data-i18n="app.name">Whale Monitor</h1>
+          <p id="wallet-count" class="dim"></p>
         </div>
       </div>
 
       <div class="controls">
         <fieldset class="segmented">
-          <legend class="sr-only">Filter wallets</legend>
-          <button type="button" data-filter="all" aria-pressed="true">All</button>
-          <button type="button" data-filter="btc" aria-pressed="false">₿ BTC only</button>
+          <legend class="sr-only" data-i18n="filter.legend">Filter wallets</legend>
+          <button type="button" data-filter="all" aria-pressed="true" data-i18n="filter.all">All wallets</button>
+          <button type="button" data-filter="btc" aria-pressed="false" data-i18n="filter.btc">₿ BTC</button>
+        </fieldset>
+        <fieldset class="segmented">
+          <legend class="sr-only" data-i18n="lang.legend">Language</legend>
+          <button type="button" data-lang="en" lang="en" aria-pressed="true">EN</button>
+          <button type="button" data-lang="zh-TW" lang="zh-Hant-TW" aria-pressed="false">繁中</button>
         </fieldset>
         <output id="feed-status" class="feed-status status-offline" aria-live="polite">
           <span class="status-dot"></span>
-          <span id="feed-label">Connecting…</span>
+          <span id="feed-label" data-i18n="status.connecting">Connecting…</span>
         </output>
       </div>
     </header>
 
-    <a class="mobile-hint" href="/m/">Open the mobile app →</a>
+    <a class="mobile-hint" href="/m/" data-i18n="app.openMobile">On a phone? Open the mobile app →</a>
+    <div id="banner"></div>
 
-    <section class="summary" aria-label="Summary">
-      <div class="stat">
-        <span class="stat-label">Tracked notional</span>
-        <span id="stat-notional" class="stat-value num">—</span>
-      </div>
-      <div class="stat">
-        <span class="stat-label">Net unrealized PnL</span>
-        <span id="stat-pnl" class="stat-value num">—</span>
-      </div>
-      <div class="stat">
-        <span class="stat-label">Closest to liquidation</span>
-        <span id="stat-closest" class="stat-value num">—</span>
-      </div>
-      <div class="stat">
-        <span class="stat-label">Actions (24h)</span>
-        <span id="stat-actions" class="stat-value num">—</span>
-      </div>
+    <section class="hero">
+      <div id="consensus"></div>
+      <dl class="stats">
+        <div class="stat">
+          <dt data-i18n="stat.notional">Tracked notional</dt>
+          <dd id="stat-notional" class="num">—</dd>
+        </div>
+        <div class="stat">
+          <dt data-i18n="stat.pnl">Net unrealized PnL</dt>
+          <dd id="stat-pnl" class="num">—</dd>
+        </div>
+        <div class="stat">
+          <dt data-i18n="stat.closest">Closest to liquidation</dt>
+          <dd id="stat-closest" class="num">—</dd>
+        </div>
+      </dl>
     </section>
 
     <main class="layout">
-      <section class="panel" aria-labelledby="wallets-title">
-        <div class="panel-head">
-          <h2 id="wallets-title">Positions</h2>
-          <span class="dim">Sorted by liquidation risk</span>
-        </div>
-        <table class="wallets">
-          <thead>
-            <tr>
-              <th scope="col">Wallet</th>
-              <th scope="col">Side</th>
-              <th scope="col">Position</th>
-              <th scope="col" class="right">uPnL</th>
-              <th scope="col">Liq. distance</th>
-              <th scope="col">Last action (24h)</th>
-              <th scope="col" class="right">Updated</th>
-            </tr>
-          </thead>
-          <tbody id="wallet-rows">
-            <tr class="placeholder"><td colspan="7">Loading wallet data…</td></tr>
-          </tbody>
-        </table>
+      <section class="list-pane card" aria-labelledby="wallets-title">
+        <header class="card-head">
+          <h2 id="wallets-title" data-i18n="wallets.title">Whales</h2>
+          <span class="dim" data-i18n="wallets.sorted">Closest to liquidation first</span>
+        </header>
+        <ul id="tiles" class="tiles"></ul>
       </section>
 
-      <section class="panel" aria-labelledby="log-title">
-        <div class="panel-head">
-          <h2 id="log-title">24h activity</h2>
+      <section id="detail-pane" class="detail-pane" aria-label="Selected whale" data-i18n-aria-label="detail.label">
+        <div id="detail" class="card detail-card"></div>
+        <div id="calc-mount"></div>
+      </section>
+
+      <section class="log-pane card" aria-labelledby="log-title">
+        <header class="card-head">
+          <h2 id="log-title" data-i18n="log.title">24h activity</h2>
           <span id="log-count" class="dim"></span>
-        </div>
+        </header>
         <ol id="action-log" class="log"></ol>
       </section>
     </main>
 
-    <footer class="disclaimer">
-      Monitoring tool only. Data from the public Hyperliquid API may be delayed or incomplete.
-      Nothing here is financial advice.
+    <footer class="disclaimer" data-i18n="app.disclaimer">
+      Monitoring tool only. Data from the public Hyperliquid API may be delayed or incomplete. Nothing here is financial
+      advice.
     </footer>
   </body>
 </html>
