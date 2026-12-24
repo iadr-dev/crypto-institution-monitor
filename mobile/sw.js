@@ -2,7 +2,7 @@
 // App shell: stale-while-revalidate (instant load, refreshed in the background).
 // API calls: never cached, so prices are never stale.
 
-const CACHE = "whale-monitor-v12"; // bump when shell files change so installed apps refresh
+const CACHE = "whale-monitor-v13"; // bump when shell files change so installed apps refresh
 const SHELL = [
   "/m/",
   "/m/app.js",
@@ -15,6 +15,9 @@ const SHELL = [
   "/shared/dom.js",
   "/shared/format.js",
   "/shared/i18n.js",
+  "/shared/i18n/en.js",
+  "/shared/i18n/zh-CN.js",
+  "/shared/i18n/zh-TW.js",
   "/shared/smart.js",
   "/shared/sparkline.js",
   "/shared/theme.css",
