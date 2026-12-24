@@ -111,13 +111,9 @@ export function notice(text, kind = "info") {
 // --- BTC consensus -----------------------------------------------------------------------------
 
 function nameGroup(labelKey, names, tone) {
-  const items = list(names);
-  return h(
-    "div",
-    { class: "consensus-group" },
-    h("dt", { class: toneClass(tone) }, t(labelKey)),
-    h("dd", {}, items.length ? items.join(", ") : t("consensus.none")),
-  );
+  let text = NA;
+  if (Array.isArray(names)) text = names.length ? names.join(", ") : t("consensus.none");
+  return h("div", { class: "consensus-group" }, h("dt", { class: toneClass(tone) }, t(labelKey)), h("dd", {}, text));
 }
 
 export function consensusCard(consensus) {

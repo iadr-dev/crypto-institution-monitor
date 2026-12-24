@@ -186,7 +186,7 @@ body {
     width: 100%;
   }
   .controls .segmented:first-child {
-    flex: 1;
+    flex: 1 1 100%;
   }
   .controls .segmented:first-child button {
     flex: 1;
@@ -210,5 +210,11 @@ body {
   }
   .stat dd {
     font-size: var(--fs-lg);
+  }
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stat:last-child {
+    grid-column: 1 / -1;
   }
 }
