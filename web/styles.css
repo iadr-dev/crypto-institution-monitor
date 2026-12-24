@@ -73,14 +73,12 @@ body {
 #consensus > .consensus {
   height: 100%;
 }
-.stats {
-  grid-area: stats;
-}
 #smart {
   grid-area: smart;
   min-width: 0;
 }
 .stats {
+  grid-area: stats;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: var(--s3);

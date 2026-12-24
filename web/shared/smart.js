@@ -59,6 +59,14 @@ function loadedNote(smart) {
   return h("p", { class: "smart-note dim small" }, t("smart.partial", { loaded, total: wallets.length }));
 }
 
+/** "Long 86%" / "Short 85%" give the leading side's share; a mixed coin says which share it means. */
+function leanText(coin, longShare) {
+  const label = leanLabel(coin.stance);
+  if (coin.stance === "mixed") return `${label} · ${t("smart.longShare", { pct: percent(longShare, { digits: 0 }) })}`;
+  const share = coin.stance === "short" ? 100 - longShare : longShare;
+  return `${label} ${percent(share, { digits: 0 })}`;
+}
+
 function coinRow(coin) {
   const tone = toneClass(LEAN_TONES.get(coin.stance));
   const share = Math.max(0, Math.min(100, num(coin.long_share_pct) ?? 50));
@@ -69,7 +77,7 @@ function coinRow(coin) {
       "div",
       { class: "coin-head" },
       h("strong", {}, coin.coin),
-      h("span", { class: "chip" }, leanLabel(coin.stance), " ", percent(coin.long_share_pct, { digits: 0 })),
+      h("span", { class: "chip" }, leanText(coin, share)),
       h("span", { class: "coin-net num" }, `${t("smart.net")} ${usd(coin.net_usd, { signed: true })}`),
     ),
     h(
