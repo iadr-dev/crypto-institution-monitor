@@ -241,7 +241,7 @@ def test_tracker_enriches_a_position_alert_with_live_context():
         WALLET.address,
         [Action(ActionKind.OPENED, started, "f1", 1000.0, "BTC", 10.0, crossed_usd=1000.0, fills=4)],
     )
-    tracker.apply_account(WALLET.address, AccountSnapshot({"BTC": position(-10.0, entry=100.0)}, 1e6, started))
+    tracker.apply_account(WALLET.address, AccountSnapshot({"BTC": position(-1000.0, entry=100.0)}, 1e6, started))
 
     (alert,) = received
     assert alert.position.mark_price == 100.0
