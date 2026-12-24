@@ -54,6 +54,10 @@ const en = {
   "pos.lev": "{n}x",
   "pos.others": "Also holds {list}",
   "pos.explorer": "Open in explorer",
+  "spark.label": "{name} liquidation distance, 24h: {from} → {to}, {trend}",
+  "trend.safer": "safer",
+  "trend.riskier": "riskier",
+  "trend.flat": "flat",
 
   "side.Long": "Long",
   "side.Short": "Short",
@@ -237,6 +241,10 @@ const zhTW = {
   "pos.lev": "{n} 倍",
   "pos.others": "另持有 {list}",
   "pos.explorer": "在瀏覽器中查看",
+  "spark.label": "{name}：24 小時距強平 {from} → {to}，{trend}",
+  "trend.safer": "趨於安全",
+  "trend.riskier": "風險升高",
+  "trend.flat": "大致持平",
 
   "side.Long": "多單",
   "side.Short": "空單",
@@ -436,6 +444,8 @@ export const executionLabel = (value) => pick("exec", ["taker", "maker", "twap",
 export const orderKindLabel = (kind) =>
   pick("orderKind", ["stop_loss", "take_profit", "trailing_stop", "limit"], kind, "unknown");
 export const tradeSideLabel = (side) => pick("tradeSide", ["buy", "sell"], side, "unknown");
+export const TRENDS = new Set(["safer", "riskier", "flat"]);
+export const trendLabel = (trend) => t(`trend.${TRENDS.has(trend) ? trend : "flat"}`);
 export const stanceLabel = (stance) =>
   pick("stance", ["all_long", "all_short", "split", "all_flat"], stance, "unknown");
 export const modeLabel = (mode) => (mode === "live" || mode === "demo" ? t(`mode.${mode}`) : "");

@@ -32,6 +32,7 @@ import {
   toneClass,
   usd,
 } from "./format.js";
+import { sparkline } from "./sparkline.js";
 
 const list = (value) => (Array.isArray(value) ? value : []);
 
@@ -54,11 +55,11 @@ function kv(label, value, className = "num") {
 }
 
 /** Liquidation runway: % distance, band label, and a meter that fills as liquidation nears. */
-export function runway(distancePct, risk) {
+export function runway(distancePct, risk, spark = null) {
   const hasLiq = num(distancePct) != null;
   return h(
     "div",
-    { class: `runway risk ${riskClass(risk)}` },
+    { class: `runway risk ${riskClass(risk)}${spark ? " has-spark" : ""}` },
     h(
       "div",
       { class: "runway-head" },
@@ -66,6 +67,7 @@ export function runway(distancePct, risk) {
       hasLiq ? h("span", { class: "runway-label" }, `${t("pos.toLiq")} · ${riskLabel(risk)}`) : null,
     ),
     h("div", { class: "meter", "aria-hidden": "true" }, h("span", { style: { width: `${meterFill(distancePct)}%` } })),
+    spark,
   );
 }
 
@@ -153,6 +155,12 @@ function lastActionText(action) {
   return parts.join(" ");
 }
 
+/** History of the position whose distance the tile shows, which is the closest one, not always the primary. */
+function closestSparkline(wallet) {
+  const closest = list(wallet.positions).find((p) => p.liq_distance_pct === wallet.liq_distance_pct);
+  return sparkline(closest?.liq_distance_history, wallet.label);
+}
+
 /**
  * One whale in the list: a toggle button (aria-pressed) whose content is the at-a-glance read.
  * Only non-interactive content lives inside the button.
@@ -184,7 +192,7 @@ export function walletTile(wallet, { selected, onSelect, controls }) {
           h("span", { class: "dim" }, `${usd(p.notional_usd)} · ${t("pos.lev", { n: p.leverage ?? NA })}`),
         )
       : h("span", { class: "tile-pos dim" }, t("pos.none")),
-    p ? runway(wallet.liq_distance_pct, wallet.risk) : null,
+    p ? runway(wallet.liq_distance_pct, wallet.risk, closestSparkline(wallet)) : null,
     p
       ? h(
           "span",
