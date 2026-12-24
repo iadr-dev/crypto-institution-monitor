@@ -1,14 +1,14 @@
 import { connectDashboard } from "../shared/api.js";
 import { createCalculator } from "../shared/calculator.js";
 import { agoElement, h, renderInto } from "../shared/dom.js";
-import { NA, startAgoTicker } from "../shared/format.js";
+import { startAgoTicker } from "../shared/format.js";
 import { getLang, modeLabel, onLangChange, setLang, t, translateStatic } from "../shared/i18n.js";
 import { consensusCard, logItem, notice, skeletonTiles, walletDetail, walletTile } from "../shared/views.js";
 
 const FILTER_KEY = "whale-monitor.filter";
 const SEEN_KEY = "whale-monitor.seen-action";
 const SELECTED_KEY = "whale-monitor.selected";
-const VIEWS = ["wallets", "activity", "calc"];
+const VIEWS = new Set(["wallets", "activity", "calc"]);
 
 const state = {
   dashboard: null,
@@ -107,7 +107,8 @@ function renderStatus() {
   const key = degraded ? "degraded" : state.connection;
   const mode = feed ? modeLabel(feed.mode) : "";
   $("feed-status").className = `feed-status status-${key}`;
-  $("feed-label").textContent = `${t(`status.${key}`)}${mode ? ` · ${mode}` : ""}`;
+  const status = t("status." + key);
+  $("feed-label").textContent = mode ? `${status} · ${mode}` : status;
 }
 
 function renderChrome() {
@@ -126,7 +127,7 @@ function renderChrome() {
 }
 
 function showView(view) {
-  state.view = VIEWS.includes(view) ? view : "wallets";
+  state.view = VIEWS.has(view) ? view : "wallets";
   render();
   window.scrollTo({ top: 0 });
 }

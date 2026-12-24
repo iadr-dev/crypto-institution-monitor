@@ -53,7 +53,8 @@ MARKET_EVERY_TICKS = 30
 BOOK_EVERY_TICKS = 5
 TRACK_EVERY_TICKS = 60
 PHASE_EVERY_TICKS = 30
-BTC_WALLET_SIZE = {"BTC Short": 450.0, "BTC Flip": 310.0, "BTC Bottom": 520.0}
+BTC_SHORT, BTC_FLIP, BTC_BOTTOM = "BTC Short", "BTC Flip", "BTC Bottom"
+BTC_WALLET_SIZE = {BTC_SHORT: 450.0, BTC_FLIP: 310.0, BTC_BOTTOM: 520.0}
 # BTC wallet stances over time (short, flip, bottom): cycles through every consensus state.
 CONSENSUS_PHASES = ((-1, 1, 1), (1, 1, 1), (-1, 1, 1), (-1, -1, -1), (0, 0, 0))
 # (probability weight, crossed share of notional, twap, (min fills, max fills))
@@ -65,9 +66,9 @@ EXECUTION_MIX = {
 }
 # wallet label -> (7d pnl, 30d pnl, all-time pnl, 30d volume, win rate % or None, closed orders 30d)
 TRACKS = {
-    "BTC Short": (-876_940.0, 12_963_425.19, 40_123_456.0, 16_262_600.77, 58.3, 24),
-    "BTC Flip": (1_204_000.0, 3_480_000.0, 9_870_000.0, 88_500_000.0, 61.5, 78),
-    "BTC Bottom": (-310_500.0, 640_200.0, 22_750_000.0, 41_300_000.0, 47.2, 36),
+    BTC_SHORT: (-876_940.0, 12_963_425.19, 40_123_456.0, 16_262_600.77, 58.3, 24),
+    BTC_FLIP: (1_204_000.0, 3_480_000.0, 9_870_000.0, 88_500_000.0, 61.5, 78),
+    BTC_BOTTOM: (-310_500.0, 640_200.0, 22_750_000.0, 41_300_000.0, 47.2, 36),
     "Maji": (88_300.0, -420_700.0, 1_950_000.0, 12_400_000.0, 44.0, 91),
     "ETH New": (0.0, 0.0, 0.0, 0.0, None, 0),
     "HYPE Top": (2_650_000.0, 9_120_000.0, 14_300_000.0, 63_900_000.0, 66.7, 15),
@@ -89,9 +90,9 @@ class _SimPosition:
 
 # Opening book per wallet label, chosen so the risk colours and sorting are all exercised.
 _SEED: dict[str, list[_SimPosition]] = {
-    "BTC Short": [_SimPosition("BTC", -450.0, 89_500.0, 8)],
-    "BTC Flip": [_SimPosition("BTC", 310.0, 84_200.0, 10)],
-    "BTC Bottom": [_SimPosition("BTC", 520.0, 79_000.0, 5)],
+    BTC_SHORT: [_SimPosition("BTC", -450.0, 89_500.0, 8)],
+    BTC_FLIP: [_SimPosition("BTC", 310.0, 84_200.0, 10)],
+    BTC_BOTTOM: [_SimPosition("BTC", 520.0, 79_000.0, 5)],
     "Maji": [_SimPosition("ETH", 4_200.0, 2_700.0, 4), _SimPosition("SOL", -9_000.0, 120.0, 6)],
     "ETH New": [],
     "HYPE Top": [_SimPosition("HYPE", 820_000.0, 28.5, 9)],
@@ -194,7 +195,7 @@ class DemoFeed:
             size = abs(sim.size)
             orders.append(OpenOrder(sim.coin, exit_side, size, OrderKind.STOP_LOSS, stop, None, True, f"Price {'below' if sign > 0 else 'above'} {stop:.0f}", placed))
             orders.append(OpenOrder(sim.coin, exit_side, size, OrderKind.TAKE_PROFIT, target, None, True, f"Price {'above' if sign > 0 else 'below'} {target:.0f}", placed))
-            if label == "BTC Short" and sim.coin == "BTC":
+            if label == BTC_SHORT and sim.coin == "BTC":
                 activation = sim.entry * 0.7
                 orders.append(OpenOrder(sim.coin, exit_side, size, OrderKind.TRAILING_STOP, None, activation * 1.1, True, f"Activation below {activation:.0f}, retracement 0.5%, best waiting", placed))
         return orders
@@ -297,12 +298,15 @@ class DemoFeed:
     def _liquidate_breached(self) -> None:
         """Like the exchange: a position whose mark crosses its liquidation price is closed."""
         for address, book in self._books.items():
-            for sim in list(book):
-                mark = self._marks.get(sim.coin, self._prices[sim.coin])
-                liq = sim.liquidation_price()
-                if (sim.size > 0 and mark <= liq) or (sim.size < 0 and mark >= liq):
-                    book.remove(sim)
-                    self._record_trade(address, sim.coin, sim.size, 0.0)
+            breached = [sim for sim in book if self._past_liquidation(sim)]
+            for sim in breached:
+                book.remove(sim)
+                self._record_trade(address, sim.coin, sim.size, 0.0)
+
+    def _past_liquidation(self, sim: _SimPosition) -> bool:
+        mark = self._marks.get(sim.coin, self._prices[sim.coin])
+        liq = sim.liquidation_price()
+        return (sim.size > 0 and mark <= liq) or (sim.size < 0 and mark >= liq)
 
     def _record_trade(self, address: str, coin: str, before: float, after: float) -> None:
         kind = classify_position_change(before, after)

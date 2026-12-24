@@ -87,7 +87,9 @@ def test_copy_slippage_uses_the_side_you_would_trade_with_null_for_unfillable_ti
     buying, tiers = copy_slippage(book, Side.LONG)
     assert buying is True
     assert [t for t, _ in tiers] == [10_000, 100_000, 1_000_000]
-    assert tiers[0][1] is not None and tiers[1][1] is None and tiers[2][1] is None
+    assert tiers[0][1] is not None
+    assert tiers[1][1] is None
+    assert tiers[2][1] is None
     selling, _ = copy_slippage(book, Side.SHORT)
     assert selling is False
     assert copy_slippage(OrderBook("BTC", (), (), 1), Side.LONG) is None
@@ -121,12 +123,14 @@ def test_consensus_sums_signed_btc_and_ignores_other_coins_and_wallets():
         wallet_view("BTC Eth", 5.0, coin="ETH"),  # a BTC-tagged wallet whose only position is not BTC
     ]
     result = btc_consensus(views)
-    assert result.long_wallets == ["BTC Flip"] and result.short_wallets == ["BTC Short"]
+    assert result.long_wallets == ["BTC Flip"]
+    assert result.short_wallets == ["BTC Short"]
     assert result.flat_wallets == ["BTC Eth"]
     assert result.net_btc == -140.0
     assert result.net_usd == -140.0 * 100.0
     line = consensus_line(result)
-    assert "SPLIT" in line and "long BTC Flip" in line and "short BTC Short" in line and "net -140 BTC" in line
+    for expected in ("SPLIT", "long BTC Flip", "short BTC Short", "net -140 BTC"):
+        assert expected in line
 
 
 # --- position views ---------------------------------------------------------------------------
@@ -142,8 +146,10 @@ def test_move_since_entry_is_signed_in_the_positions_favour():
 
 
 def test_pays_funding_depends_on_side_and_rate_sign():
-    assert pays_funding(Side.LONG, 0.0001) and not pays_funding(Side.LONG, -0.0001)
-    assert pays_funding(Side.SHORT, -0.0001) and not pays_funding(Side.SHORT, 0.0001)
+    assert pays_funding(Side.LONG, 0.0001)
+    assert not pays_funding(Side.LONG, -0.0001)
+    assert pays_funding(Side.SHORT, -0.0001)
+    assert not pays_funding(Side.SHORT, 0.0001)
     assert not pays_funding(Side.LONG, 0.0)
     assert round(funding_apr_pct(0.00125), 4) == 10.95
 
@@ -181,7 +187,8 @@ def test_market_orders_and_slippage_attach_to_the_position():
     assert view.market.open_interest_usd == 100_000.0
     assert view.market.oi_share_pct == 1.0  # $1,000 notional of $100,000 OI
     assert round(view.market.premium_pct, 4) == round(-10 / 110 * 100, 4)
-    assert view.slippage.side is OrderSide.BUY and view.slippage.updated_at_ms == 5
+    assert view.slippage.side is OrderSide.BUY
+    assert view.slippage.updated_at_ms == 5
     assert [t.bps for t in view.slippage.tiers][0] == 100.0
     assert view.slippage.tiers[2].bps is None
 
@@ -205,7 +212,8 @@ def test_position_alert_carries_entry_how_market_and_exit_lines():
     text = alert_message(alert, latency_ms=1_400)
     assert "Entry $47,432 · mark $47,201 (+0.5% since entry)" in text  # short, price fell: in profit
     assert "How: aggressive taker · 12 fills" in text
-    assert "Market: funding +0.0013%/h" in text and "OI share" in text and "copy $100k" in text
+    for expected in ("Market: funding +0.0013%/h", "OI share", "copy $100k"):
+        assert expected in text
     assert "(pays)" not in text  # a short receives positive funding
     assert "Exit: trailing stop, activation below 37,860" in text
     assert "⏱ 1.4s after exchange update" in text
@@ -214,7 +222,8 @@ def test_position_alert_carries_entry_how_market_and_exit_lines():
 def test_alert_without_context_still_renders_without_extra_lines():
     alert = Alert(AlertKind.OPENED, WALLET, 0, coin="BTC", size=1, usd_value=1e6)
     text = alert_message(alert, latency_ms=2_000)
-    assert "Entry" not in text and "Exit:" not in text
+    assert "Entry" not in text
+    assert "Exit:" not in text
     assert "⏱ 2.0s" in text
     closed = Alert(AlertKind.CLOSED, WALLET, 0, coin="BTC", previous_size=-1)
     assert "⏱" not in alert_message(closed, latency_ms=2_000)

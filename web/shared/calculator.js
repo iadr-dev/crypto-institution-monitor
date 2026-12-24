@@ -19,6 +19,9 @@ const MAX_LEVERAGE = { BTC: 40, ETH: 25, SOL: 20, XRP: 20, HYPE: 10 };
 /** The exchange's limit for this position (from the API), falling back to a static table. */
 export const maxLeverage = (p) => p.max_leverage ?? MAX_LEVERAGE[p.coin] ?? 10;
 
+/** True for a finite number above zero; rejects NaN, which a bare `x > 0` check would also reject but less obviously. */
+const isPositive = (value) => Number.isFinite(value) && value > 0;
+
 /** +1 for long, -1 for short, 0 for anything else. */
 function sideDirection(side) {
   if (side === "Long") return 1;
@@ -35,8 +38,8 @@ export function sizePosition(p, { account, riskPct, leverage }) {
   const mark = num(p?.mark_price);
   const whaleLiq = num(p?.liquidation_price);
   const dir = sideDirection(p?.side);
-  if (!(account > 0) || !(riskPct > 0) || !(leverage >= 1)) return { error: "invalid" };
-  if (!dir || !(mark > 0)) return { error: "noWallet" };
+  if (!isPositive(account) || !isPositive(riskPct) || !Number.isFinite(leverage) || leverage < 1) return { error: "invalid" };
+  if (!dir || !isPositive(mark)) return { error: "noWallet" };
   if (whaleLiq == null) return { error: "noLiq" };
   if ((whaleLiq - mark) * dir >= 0) return { error: "liqReached" }; // mark is at or past the whale's liquidation
 
@@ -244,7 +247,9 @@ export function createCalculator({ withPicker = false, onPick } = {}) {
     const chosen = list.find((w) => w.address === selected);
     // Without a picker the user chose this whale in the list, so never silently size a different one.
     flatSelection = !withPicker && chosen && !chosen.primary ? chosen : null;
-    wallet = flatSelection ? null : ((chosen?.primary ? chosen : null) ?? list.find((w) => w.primary) ?? null);
+    if (flatSelection) wallet = null;
+    else if (chosen?.primary) wallet = chosen;
+    else wallet = list.find((w) => w.primary) ?? null;
     if (withPicker) renderPicker(list);
     renderResult();
   }

@@ -149,7 +149,8 @@ export function consensusCard(consensus) {
 
 function lastActionText(action) {
   if (!action) return t("action.none");
-  return `${kindLabel(action.kind)}${action.coin ? ` ${action.coin}` : ""} ${usd(action.usd_value)}`;
+  const parts = [kindLabel(action.kind), action.coin, usd(action.usd_value)].filter(Boolean);
+  return parts.join(" ");
 }
 
 /**

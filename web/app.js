@@ -8,13 +8,13 @@ import { consensusCard, logItem, notice, skeletonTiles, walletDetail, walletTile
 const FILTER_KEY = "whale-monitor.filter";
 const SELECTED_KEY = "whale-monitor.selected";
 const DETAIL_TAB_KEY = "whale-monitor.detail-tab";
-const DETAIL_TABS = ["overview", "calc"];
+const DETAIL_TABS = new Set(["overview", "calc"]);
 
 const state = {
   dashboard: null,
   filter: new URLSearchParams(location.search).get("filter") || localStorage.getItem(FILTER_KEY) || "all",
   selected: localStorage.getItem(SELECTED_KEY),
-  detailTab: DETAIL_TABS.includes(localStorage.getItem(DETAIL_TAB_KEY)) ? localStorage.getItem(DETAIL_TAB_KEY) : "overview",
+  detailTab: DETAIL_TABS.has(localStorage.getItem(DETAIL_TAB_KEY)) ? localStorage.getItem(DETAIL_TAB_KEY) : "overview",
   connection: "connecting",
   everConnected: false,
 };
@@ -36,7 +36,7 @@ function select(address) {
 
 /** Overview or calculator for the selected whale; the choice survives switching whales and reloads. */
 function showDetailTab(tab) {
-  state.detailTab = DETAIL_TABS.includes(tab) ? tab : "overview";
+  state.detailTab = DETAIL_TABS.has(tab) ? tab : "overview";
   localStorage.setItem(DETAIL_TAB_KEY, state.detailTab);
   renderDetailTabs();
 }
@@ -154,7 +154,8 @@ function renderStatus() {
   const key = degraded ? "degraded" : state.connection;
   const mode = feed ? modeLabel(feed.mode) : "";
   $("feed-status").className = `feed-status status-${key}`;
-  $("feed-label").textContent = `${t(`status.${key}`)}${mode ? ` · ${mode}` : ""}`;
+  const status = t("status." + key);
+  $("feed-label").textContent = mode ? `${status} · ${mode}` : status;
 }
 
 function renderFilter() {

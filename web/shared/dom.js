@@ -11,18 +11,32 @@ import { t } from "./i18n.js";
  * { event: handler }, any other key becomes an attribute. Null, false and "" children are
  * skipped; arrays are flattened.
  */
+const PROP_SETTERS = {
+  class: (element, value) => {
+    element.className = value;
+  },
+  dataset: (element, value) => {
+    for (const [name, data] of Object.entries(value)) {
+      if (data != null) element.dataset[name] = data;
+    }
+  },
+  style: (element, value) => Object.assign(element.style, value),
+  on: (element, value) => {
+    for (const [event, handler] of Object.entries(value)) element.addEventListener(event, handler);
+  },
+};
+
+const isRenderable = (child) => child != null && child !== false && child !== "";
+
 export function h(tag, props = {}, ...children) {
   const element = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {
     if (value == null || value === false) continue;
-    if (key === "class") element.className = value;
-    else if (key === "dataset") {
-      for (const [name, data] of Object.entries(value)) if (data != null) element.dataset[name] = data;
-    } else if (key === "style") Object.assign(element.style, value);
-    else if (key === "on") for (const [event, fn] of Object.entries(value)) element.addEventListener(event, fn);
+    const setter = PROP_SETTERS[key];
+    if (setter) setter(element, value);
     else element.setAttribute(key, String(value));
   }
-  element.append(...children.flat(Infinity).filter((child) => child != null && child !== false && child !== ""));
+  element.append(...children.flat(Infinity).filter(isRenderable));
   return element;
 }
 
