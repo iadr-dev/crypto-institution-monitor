@@ -6,6 +6,8 @@ Tracks 6 Hyperliquid whale wallets and shows them in three places:
 - **Web dashboard.** Dark theme, near real-time, sized for desktop and tablet.
 - **Mobile PWA.** Phone-first. You can add it to your home screen, and it fits a 320 px screen without sideways scrolling.
 
+Both UIs are available in **English and 繁體中文 (zh-TW)**. Switch with the EN / 繁中 button. The default follows your browser language, and the choice is remembered.
+
 | Label | Address | |
 |---|---|---|
 | BTC Short | `0x218a65e21eddeece7a9df38c6bbdd89f692b7da2` | ₿ highlighted |
@@ -26,6 +28,15 @@ Every view shows the same fields for each wallet:
 
 Wallets are sorted with the one closest to liquidation first.
 
+On top of that, each position gets an **entry check** for anyone thinking about copying it. See [Reading the dashboard](#reading-the-dashboard) for what each signal means:
+
+- **Since whale entry:** how far price has moved since the whale got in. "Chasing" means you'd get a worse price than they did.
+- **Whale liquidation runway:** how far price can move against them before they are liquidated (uses the exchange **mark** price).
+- **Funding for this side:** whether holding this side currently pays or receives funding, as %/h and APR.
+- **Cost to copy:** estimated slippage to copy at $10k / $100k / $1M, from the live order book.
+- **Nearest whale exit:** their stop-loss, take-profit or trailing-stop orders, with distance.
+- Plus open-interest share, premium to oracle, the wallet's 7d / 30d / all-time PnL and 30-day win rate, how each trade was executed (taker, maker or TWAP, with fill count), a **BTC consensus** card for the 3 BTC wallets, and a **position-size calculator**.
+
 > **Disclaimer.** This is a monitoring tool only. It reads public on-chain data, which can be delayed, incomplete or wrong. Nothing it shows is financial advice or a recommendation to trade. You are responsible for your own decisions.
 
 ---
@@ -35,9 +46,10 @@ Wallets are sorted with the one closest to liquidation first.
 ```
                  Hyperliquid public API
          ┌───────────────┴────────────────┐
-   WebSocket (push, ~1 s)          REST /info (bootstrap,
-   clearinghouseState, userFills,  reconcile, fallback)
-   ledger updates, allMids
+   WebSocket (push, ~1 s)          REST /info (bootstrap, reconcile,
+   clearinghouseState, userFills,  fallback, slow context: market
+   ledger updates, openOrders,     stats 30 s, order books 15 s,
+   fastAssetCtxs (mark + mid)      track record 15 min)
          └───────────────┬────────────────┘
                     LiveFeed  (or DemoFeed)
                          │  parsed domain objects
@@ -67,10 +79,14 @@ backend/
     main.py              app wiring, service supervisor, static mounts
     config.py            env-var settings + the 6 wallets
     domain/              pure logic, no I/O
-      models.py          Position, Action, Wallet, enums
-      actions.py         fill classification, partial-fill merging, 24h log
+      models.py          Position, Action, Wallet, MarketContext, OpenOrder, enums
+      actions.py         fill classification, partial-fill merging, execution style, 24h log
       alerts.py          alert rules (baselines, hysteresis)
       risk.py            liquidation distance + risk bands
+      market.py          move since entry, funding side, order-kind registry
+      slippage.py        walk the order book for copy cost
+      consensus.py       BTC consensus across the BTC wallets
+      track.py           win rate
       views.py           read models rendered by every UI
     hyperliquid/         the only code that knows Hyperliquid's JSON
       parsing.py         raw JSON -> domain types (incl. ledger rules table)
@@ -82,14 +98,18 @@ backend/
     services/tracker.py  state store + change notification
     telegram/            client (retries) · bot (commands, outbox) · formatting · preferences
     api/routes.py        /api/health, /api/dashboard, /api/stream
-  tests/                 28 tests: domain, parsing, bot, API
+  tests/                 62 tests: domain, parsing, intel features, bot, API
   pyproject.toml, uv.lock  dependencies (managed with uv)
 web/                     desktop/tablet dashboard (no build step)
-  shared/                api.js (SSE + fallback), format.js, theme.css. The mobile app uses these too
+  shared/                shared by web and mobile:
+                           api.js (SSE + fallback) · dom.js (safe DOM builder, no HTML strings)
+                           views.js (components) · calculator.js · i18n.js (EN / zh-TW)
+                           format.js · theme.css (tokens) · components.css
 mobile/                  PWA: index, app.js, manifest, service worker, icons
 scripts/start.sh, start.ps1  one-command launchers (backend + web + mobile)
 assets/brand/logo.png    master logo; every icon is generated from it
 scripts/make_icons.py    regenerates all icons from the logo: uv run scripts/make_icons.py
+docs/whale-intel-contract.md  API data contract for the trader features
 Dockerfile, railway.json, render.yaml, .env.example
 ```
 
@@ -170,7 +190,47 @@ The bot replies only to chats listed in `TELEGRAM_CHAT_IDS`. Any other chat gets
 | 🚨 Liquidation risk | Distance fell below `ALERT_LIQ_DISTANCE_PCT` (10%). It fires once, then re-arms after the distance recovers above 15% |
 | 💰 🏧 Large transfer | A deposit or withdrawal of at least `ALERT_TRANSFER_USD` ($250k) |
 
-Positions under `ALERT_MIN_NOTIONAL_USD` ($10k) never trigger alerts. At startup the app learns the current positions silently, so a restart does not send a burst of "opened" alerts.
+Positions under `ALERT_MIN_NOTIONAL_USD` ($10k) never trigger alerts. At startup the app learns the current positions silently, so a restart does not send a burst of "opened" alerts or re-send a liquidation alert for a position that was already close.
+
+Position alerts carry the context you need to judge a copy. Lines appear when the data is available:
+
+```
+BTC Short ₿ 📈 increased BTC short 1,000.00 → 1,107.83 BTC (+11%) · $52.68M
+Entry $71,628.90 · mark $47,549.00 (+33.6% since entry)
+How: aggressive taker · 12 fills
+Market: funding +0.0013%/h (receives) · OI share 2.3% · copy $100k ≈ 1.2 bps
+Exit: trailing stop, Activation below 37860, retracement 0.5%
+⏱ 1.4s after exchange update
+```
+
+`/btc` starts with the consensus line, for example `Consensus: SPLIT · long BTC Flip, BTC Bottom · short BTC Short`.
+
+The bot speaks English. The web and mobile UIs are available in EN and zh-TW.
+
+---
+
+## Reading the dashboard
+
+Pick a whale on the left (or tap a card on the phone) to open its detail. **Overview** shows the entry check and the supporting numbers. **Size calculator** sizes a trade against that whale.
+
+| Signal | What it tells you | Good sign | Caution |
+|---|---|---|---|
+| Since whale entry | Price move since the whale's average entry, signed in their favour | "Better": the price is now better than theirs | "Chasing": they are in profit, you'd enter worse |
+| Whale liquidation runway | % move against the whale before liquidation, measured from the exchange **mark** price | Far away | Under 10%: a liquidation cascade could move price against you |
+| Funding for this side | Hourly funding for the whale's side, and the APR | "Receives": you'd be paid to hold | "Pays": holding costs you every hour |
+| Cost to copy | Slippage to fill $10k / $100k / $1M on the same side, from the 20-level order book | A few bps | "Book too thin": the visible book can't fill that size |
+| Nearest whale exit | Their closest stop-loss, take-profit or trailing stop, and its distance | — | A close stop: the whale may be out soon |
+| OI share | The whale's notional as a share of all open interest in that coin | — | Large shares move the market when they close |
+| Execution | How the whale's trade filled | TWAP or maker: patient | Taker: urgency, price may already have moved |
+| Track record | 7d / 30d / all-time PnL from Hyperliquid, and the 30-day win rate on closed orders (from the most recent 2,000 fills) | — | A losing whale is a counter-signal |
+
+**Position-size calculator** (runs in your browser, nothing is sent anywhere):
+- Stop = mark + 80% of the way to the whale's liquidation price, so you're out before they are.
+- Size = account × risk % ÷ stop distance, capped at account × leverage.
+- Your liquidation price is estimated for isolated margin, with maintenance margin = 1 / (2 × the coin's max leverage) from Hyperliquid's market data.
+- It warns when your liquidation would come before your stop or the whale's, when leverage exceeds the coin's limit, when the size can't be filled from the book, and when you'd be chasing.
+
+These are estimates to support your own judgement, not trading advice.
 
 ---
 
@@ -245,13 +305,15 @@ All of them are optional. Locally, copy `.env.example` to `.env` in the repo roo
 
 ## 6. Polling strategy and rate limits
 
-Hyperliquid allows **1200 request weight per minute per IP**. `clearinghouseState` and `allMids` cost 2 weight. Fill and ledger history cost 20 or more. A WebSocket can carry at most **10 unique users**. We use 6 users and 19 subscriptions on a single connection.
+Hyperliquid allows **1200 request weight per minute per IP**. `clearinghouseState` and `l2Book` cost 2 weight. `metaAndAssetCtxs`, `portfolio`, `frontendOpenOrders`, fill and ledger history cost 20 or more. A WebSocket can carry at most **10 unique users**. We use 6 users and 25 subscriptions on a single connection. Mark prices and the whales' open orders arrive over the WebSocket, so they cost no REST weight.
 
 | Mode | What runs | REST weight/min |
 |---|---|---|
-| WebSocket healthy (normal) | Push updates, plus a REST position re-check every 60 s | ~14 |
-| WebSocket down (fallback) | Positions every 10 s, fills and ledger every 60 s | ~300 |
-| Startup | One-time load of positions and 24h of history | ~250 once |
+| WebSocket healthy (normal) | Position re-check every 60 s, market stats every 30 s, order books for held coins every 15 s, one wallet's track record every 2.5 min | ~100–140 |
+| WebSocket down (fallback) | The above, plus positions every 10 s and fills, ledger and open orders every 60 s | ~500–560 |
+| Startup | One-time load of positions, market stats, open orders and 24h of history | ~400 once |
+
+The local budget (`REST_WEIGHT_BUDGET_PER_MIN`, 800) caps the worst case well under the exchange limit.
 
 **Recommended intervals.** Keep the defaults. Push gives about 1 s latency. In fallback mode, 10 s is the fastest interval that still leaves a 4× margin under the limit, even with other tools on the same IP. A local token bucket (`REST_WEIGHT_BUDGET_PER_MIN`) keeps us from ever triggering a 429.
 
