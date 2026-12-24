@@ -1,129 +1,83 @@
 import { connectDashboard } from "../shared/api.js";
-import { agoElement, h } from "../shared/dom.js";
-import {
-  RISK_LABEL,
-  actionSummary,
-  ago,
-  explorerUrl,
-  kindClass,
-  meterFill,
-  otherPositionsText,
-  percent,
-  pnlClass,
-  price,
-  quantity,
-  riskClass,
-  sideClass,
-  startAgoTicker,
-  usd,
-} from "../shared/format.js";
+import { createCalculator } from "../shared/calculator.js";
+import { agoElement, h, renderInto } from "../shared/dom.js";
+import { NA, startAgoTicker } from "../shared/format.js";
+import { getLang, modeLabel, onLangChange, setLang, t, translateStatic } from "../shared/i18n.js";
+import { consensusCard, logItem, notice, skeletonTiles, walletDetail, walletTile } from "../shared/views.js";
 
 const FILTER_KEY = "whale-monitor.filter";
 const SEEN_KEY = "whale-monitor.seen-action";
-const STATUS_TEXT = { live: "Live", polling: "Polling", offline: "Offline" };
+const SELECTED_KEY = "whale-monitor.selected";
+const VIEWS = ["wallets", "activity", "calc"];
 
 const state = {
   dashboard: null,
   filter: localStorage.getItem(FILTER_KEY) || "all",
   view: "wallets",
-  connection: "offline",
+  expanded: null, // address of the whale card that is open
+  selected: localStorage.getItem(SELECTED_KEY), // whale the calculator sizes against
+  connection: "connecting",
   seenActionMs: Number(localStorage.getItem(SEEN_KEY)) || 0,
 };
 
 const $ = (id) => document.getElementById(id);
+const list = (value) => (Array.isArray(value) ? value : []);
 const byFilter = (items) => (state.filter === "btc" ? items.filter((i) => i.is_btc) : items);
+const detailId = (address) => `detail-${String(address).replaceAll(/[^\w-]/g, "")}`;
+
+const calculator = createCalculator({ withPicker: true, onPick: (address) => pick(address) });
+$("view-calc").append(calculator.element);
+
+function pick(address) {
+  state.selected = address;
+  localStorage.setItem(SELECTED_KEY, address);
+  render();
+}
+
+function toggle(address) {
+  state.expanded = state.expanded === address ? null : address;
+  render();
+}
+
+function sizeTrade(address) {
+  pick(address);
+  showView("calc");
+}
 
 // --- rendering ------------------------------------------------------------------------------
 
-function stat(label, value, className = "num") {
-  return h("div", {}, h("span", { class: "k" }, label), h("span", { class: className }, value));
-}
-
-function cardBody(wallet, p) {
-  if (!p) {
-    return [h("div", { class: "row" }, h("span", { class: "side side-flat" }, "Flat"), h("span", { class: "dim" }, "No open position"))];
-  }
-  const others = wallet.positions.slice(1);
-  return [
-    h(
-      "div",
-      { class: "row" },
-      h("span", { class: `side ${sideClass(wallet.side)}` }, wallet.side),
-      h("span", { class: "num" }, quantity(p.size, p.coin)),
-      h("span", { class: "dim num" }, usd(p.notional_usd)),
-    ),
-    h(
-      "div",
-      { class: "grid" },
-      stat("uPnL", usd(wallet.unrealized_pnl, { signed: true }), `num ${pnlClass(wallet.unrealized_pnl)}`),
-      stat("Liq price", price(p.liquidation_price)),
-      stat("Mark", price(p.mark_price)),
-      stat("Leverage", `${p.leverage}x`),
-    ),
-    others.length ? h("div", { class: "more" }, otherPositionsText(others)) : null,
-  ];
-}
-
-function card(wallet) {
-  const p = wallet.primary;
-  const action = wallet.last_action;
-  const hasLiq = wallet.liq_distance_pct != null;
-  return h(
-    "li",
-    { class: `card risk ${riskClass(wallet.risk)}${wallet.is_btc ? " is-btc" : ""}` },
-    h(
-      "div",
-      { class: "card-head" },
-      h(
-        "a",
-        { class: "name", href: explorerUrl(wallet.address), target: "_blank", rel: "noopener" },
-        wallet.label,
-        wallet.is_btc ? [" ", h("span", { class: "btc-badge" }, "₿")] : null,
-      ),
-      h("span", { class: "risk-chip num" }, hasLiq ? percent(wallet.liq_distance_pct) : RISK_LABEL.none),
-    ),
-    hasLiq ? h("div", { class: "meter" }, h("span", { style: { width: `${meterFill(wallet.liq_distance_pct)}%` } })) : null,
-    cardBody(wallet, p),
-    h(
-      "div",
-      { class: "foot" },
-      h("span", {}, actionSummary(action), action ? [" · ", agoElement("span", action.time_ms, "", ago)] : null),
-      agoElement("span", wallet.updated_at_ms, "faint", ago),
-    ),
-  );
-}
-
-function logItem(action) {
-  return h(
-    "li",
-    { class: `log-item${action.is_btc ? " is-btc" : ""}` },
-    h("span", { class: `kind ${kindClass(action.kind)}` }, action.kind),
-    h(
-      "div",
-      { class: "log-body" },
-      h("div", {}, h("strong", {}, action.wallet_label), action.coin ? ` ${action.coin} ` : " ", h("span", { class: "num" }, usd(action.usd_value))),
-      agoElement("div", action.time_ms, "faint", ago),
-    ),
-  );
-}
-
-function placeholder(text) {
-  return h("li", { class: "placeholder" }, text);
+function walletItems(wallets) {
+  if (!wallets.length) return [h("li", {}, notice(t("wallets.none")))];
+  return wallets.flatMap((w) => {
+    const open = w.address === state.expanded;
+    const id = detailId(w.address);
+    const tile = walletTile(w, { selected: open, onSelect: toggle, controls: id });
+    return open ? [tile, h("li", { class: "card inline-detail" }, walletDetail(w, { id, onSize: sizeTrade }))] : [tile];
+  });
 }
 
 function render() {
-  if (!state.dashboard) return;
-  const wallets = byFilter(state.dashboard.wallets);
-  const actions = byFilter(state.dashboard.actions);
-  $("wallet-cards").replaceChildren(...(wallets.length ? wallets.map(card) : [placeholder("No wallets")]));
-  $("action-log").replaceChildren(...(actions.length ? actions.map(logItem) : [placeholder("No activity in the last 24 hours")]));
+  translateStatic();
+  renderChrome();
+  renderBanner();
+  if (!state.dashboard) {
+    renderInto($("tiles"), skeletonTiles());
+    calculator.update([], null);
+    return;
+  }
+  const wallets = byFilter(list(state.dashboard.wallets));
+  const actions = byFilter(list(state.dashboard.actions));
+  renderInto($("consensus"), consensusCard(state.dashboard.btc_consensus));
+  renderInto($("tiles"), walletItems(wallets));
+  renderInto($("action-log"), actions.length ? actions.map(logItem) : h("li", {}, notice(t("log.none"))));
+  $("log-count").textContent = t("log.count", { n: actions.length });
+  calculator.update(wallets, state.selected);
 
   const unseen = actions.filter((a) => a.time_ms > state.seenActionMs).length;
   const badge = $("activity-badge");
   badge.hidden = state.view === "activity" || unseen === 0;
   badge.textContent = unseen > 99 ? "99+" : String(unseen);
   if (state.view === "activity") markActivitySeen(actions);
-  renderStatus();
 }
 
 function markActivitySeen(actions) {
@@ -134,21 +88,47 @@ function markActivitySeen(actions) {
   }
 }
 
+function renderBanner() {
+  if (state.connection !== "offline") return $("banner").replaceChildren();
+  $("banner").replaceChildren(
+    state.dashboard
+      ? h(
+          "div",
+          { role: "alert" },
+          agoElement("p", state.dashboard.generated_at_ms, "notice notice-error", "state.offline"),
+        )
+      : notice(t("state.unreachable"), "error"),
+  );
+}
+
 function renderStatus() {
   const feed = state.dashboard?.feed;
   const degraded = state.connection === "live" && feed && !feed.connected;
-  $("feed-status").className = `feed-status status-${degraded ? "degraded" : state.connection}`;
-  $("feed-label").textContent = degraded ? "Degraded" : STATUS_TEXT[state.connection];
+  const key = degraded ? "degraded" : state.connection;
+  const mode = feed ? modeLabel(feed.mode) : "";
+  $("feed-status").className = `feed-status status-${key}`;
+  $("feed-label").textContent = `${t(`status.${key}`)}${mode ? ` · ${mode}` : ""}`;
 }
 
 function renderChrome() {
-  document.querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.filter === state.filter)));
+  const pressed = (selector, attr, value) =>
+    document
+      .querySelectorAll(selector)
+      .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset[attr] === value)));
+  pressed("[data-filter]", "filter", state.filter);
+  pressed("[data-lang]", "lang", getLang());
   document.querySelectorAll("[data-view]").forEach((b) => {
     if (b.dataset.view === state.view) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   });
-  $("view-wallets").hidden = state.view !== "wallets";
-  $("view-activity").hidden = state.view !== "activity";
+  VIEWS.forEach((view) => ($(`view-${view}`).hidden = state.view !== view));
+  renderStatus();
+}
+
+function showView(view) {
+  state.view = VIEWS.includes(view) ? view : "wallets";
+  render();
+  window.scrollTo({ top: 0 });
 }
 
 // --- wiring ---------------------------------------------------------------------------------
@@ -157,21 +137,18 @@ document.querySelectorAll("[data-filter]").forEach((button) =>
   button.addEventListener("click", () => {
     state.filter = button.dataset.filter;
     localStorage.setItem(FILTER_KEY, state.filter);
-    renderChrome();
     render();
   }),
 );
+document
+  .querySelectorAll("[data-lang]")
+  .forEach((button) => button.addEventListener("click", () => setLang(button.dataset.lang)));
+document
+  .querySelectorAll("[data-view]")
+  .forEach((button) => button.addEventListener("click", () => showView(button.dataset.view)));
+onLangChange(render);
 
-document.querySelectorAll("[data-view]").forEach((button) =>
-  button.addEventListener("click", () => {
-    state.view = button.dataset.view;
-    renderChrome();
-    render();
-    window.scrollTo({ top: 0 });
-  }),
-);
-
-renderChrome();
+render();
 startAgoTicker();
 connectDashboard(
   (dashboard) => {
@@ -181,6 +158,7 @@ connectDashboard(
   (connection) => {
     state.connection = connection;
     renderStatus();
+    renderBanner();
   },
 );
 

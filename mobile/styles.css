@@ -1,5 +1,10 @@
-/* Mobile PWA: single column, large touch targets, no horizontal scrolling at 320px. */
+/* Mobile PWA app shell: sticky header, one column, bottom tabs. Components are styled in
+   shared/components.css. Large touch targets, no horizontal scrolling at 320px. */
 
+html,
+body {
+  font-size: 15px;
+}
 body {
   padding-bottom: calc(72px + env(safe-area-inset-bottom));
   overflow-x: hidden;
@@ -9,242 +14,74 @@ body {
   position: sticky;
   top: 0;
   z-index: 5;
-  padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
-  background: rgba(11, 14, 20, 0.92);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: calc(var(--s2) + env(safe-area-inset-top)) var(--s3) var(--s2);
+  background: var(--bg);
   border-bottom: 1px solid var(--line);
 }
-.bar-title {
+.bar-row {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin-bottom: 10px;
+  gap: var(--s2);
+  min-width: 0;
+}
+.bar-mark {
+  flex: none;
+  border-radius: 7px;
 }
 .bar h1 {
-  margin: 0;
-  font-size: 17px;
-}
-.feed-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text-dim);
-}
-
-.chips {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-inline-size: 0; /* fieldset defaults */
-  display: flex;
-  gap: 8px;
-}
-.chips button {
   flex: 1;
-  min-height: 38px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--bg-raised);
-  color: var(--text-dim);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
+  min-width: 0;
+  font-size: var(--fs-lg);
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.chips button[aria-pressed="true"] {
-  border-color: var(--line-strong);
-  background: #1b2230;
-  color: var(--text);
+.segmented.grow {
+  flex: 1;
+  min-width: 0;
+}
+.segmented.grow button {
+  flex: 1;
+}
+.segmented button {
+  min-height: 38px;
+  padding: 0 var(--s2);
 }
 
 main {
-  padding: 12px;
-}
-
-/* --- wallet cards ---------------------------------------------------------------------------- */
-
-.cards,
-.log {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--s3);
+  padding: var(--s3);
 }
-
-.card {
-  position: relative;
-  padding: 14px 14px 12px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--bg-raised);
-  overflow: hidden;
-}
-.card::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  background: var(--risk);
-}
-.card.is-btc {
-  background: linear-gradient(0deg, var(--btc-tint), var(--btc-tint)), var(--bg-raised);
-  border-color: rgba(247, 147, 26, 0.28);
-}
-
-.card-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.name {
-  font-size: 16px;
-  font-weight: 700;
-  text-decoration: none;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.is-btc .name {
-  color: #ffd29a;
-}
-.card .risk-chip {
-  font-size: 16px;
-  flex: none;
-}
-.card .meter {
-  margin-bottom: 10px;
-}
-
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  margin-bottom: 10px;
-  font-size: 15px;
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 12px;
-  font-size: 14px;
-}
-.grid > div {
+.view {
   display: flex;
   flex-direction: column;
+  gap: var(--s3);
   min-width: 0;
 }
-.k {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-faint);
+.view[hidden] {
+  display: none;
 }
 
-.more {
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--text-dim);
+.tile-button {
+  min-height: 44px;
 }
-
-.foot {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  font-size: 12px;
-  color: var(--text-dim);
+.inline-detail {
+  margin-top: calc(-1 * var(--s1));
+  padding: var(--s3);
+  border-color: var(--accent);
 }
-.foot > span:first-child {
-  min-width: 0;
-}
-.foot > span:last-child {
-  flex: none;
-}
-
-.placeholder {
-  padding: 40px 12px;
-  text-align: center;
-  color: var(--text-dim);
-}
-
-/* --- activity -------------------------------------------------------------------------------- */
-
-.log {
-  gap: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--bg-raised);
-  overflow: hidden;
-}
-.log-item {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 12px;
-  border-top: 1px solid var(--line);
-  font-size: 14px;
-}
-.log-item:first-child {
-  border-top: 0;
-}
-.log-item.is-btc {
-  box-shadow: inset 3px 0 0 var(--btc);
-}
-.log-body {
-  min-width: 0;
-}
-.log-body .faint {
-  font-size: 12px;
-}
-
-.kind {
-  flex: none;
-  width: 78px;
-  padding: 3px 0;
-  border-radius: 4px;
-  text-align: center;
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  background: var(--line);
-  color: var(--text-dim);
-}
-.kind-opened,
-.kind-added {
-  background: rgba(34, 197, 94, 0.14);
-  color: var(--long);
-}
-.kind-reduced,
-.kind-closed {
-  background: rgba(244, 63, 94, 0.14);
-  color: var(--short);
-}
-.kind-flipped {
-  background: #2a2144; /* rgba(168, 85, 247, 0.16) over --bg-raised, opaque so contrast can be checked */
-  color: #c084fc;
-}
-.kind-deposit {
-  background: rgba(45, 212, 191, 0.14);
-  color: var(--risk-low);
-}
-.kind-withdrawal {
-  background: rgba(232, 197, 71, 0.14);
-  color: var(--risk-medium);
+.inline-detail .btn {
+  width: 100%;
 }
 
 .disclaimer {
-  margin: 18px 0 0;
-  font-size: 11px;
+  font-size: var(--fs-sm);
   text-align: center;
   color: var(--text-faint);
 }
@@ -256,9 +93,9 @@ main {
   inset: auto 0 0 0;
   z-index: 5;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   padding-bottom: env(safe-area-inset-bottom);
-  background: rgba(11, 14, 20, 0.96);
+  background: var(--bg);
   border-top: 1px solid var(--line);
 }
 .tabs button {
@@ -266,17 +103,19 @@ main {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 3px;
   min-height: 60px;
   border: 0;
   background: none;
   color: var(--text-faint);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  cursor: pointer;
 }
 .tabs button[aria-current="page"] {
   color: var(--text);
+  box-shadow: inset 0 2px 0 var(--accent);
 }
 .tabs svg {
   width: 22px;
@@ -294,8 +133,8 @@ main {
   min-width: 18px;
   padding: 1px 5px;
   border-radius: 999px;
-  background: var(--risk-critical);
+  background: #d61f45; /* 5.3:1 with white */
   color: #fff;
-  font-size: 10px;
+  font-size: var(--fs-xs);
   line-height: 16px;
 }
