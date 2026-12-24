@@ -9,8 +9,8 @@
     if (language !== "zh") return "en";
     if (subtags.includes("hant")) return "zh-TW";
     if (subtags.includes("hans")) return "zh-CN";
-    if (subtags.some((tag) => ["tw", "hk", "mo"].includes(tag))) return "zh-TW";
-    return !subtags.length || subtags.some((tag) => ["cn", "sg"].includes(tag)) ? "zh-CN" : "en";
+    if (subtags.some((tag) => new Set(["tw", "hk", "mo"]).has(tag))) return "zh-TW";
+    return !subtags.length || subtags.some((tag) => new Set(["cn", "sg"]).has(tag)) ? "zh-CN" : "en";
   };
   const lang = new Set(["en", "zh-TW", "zh-CN"]).has(saved) ? saved : detect();
   const url = `/shared/i18n/${lang}.js`;
