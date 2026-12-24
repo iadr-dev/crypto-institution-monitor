@@ -160,10 +160,25 @@ function lastActionText(action) {
   return parts.join(" ");
 }
 
-/** History of the position whose distance the tile shows, which is the closest one, not always the primary. */
+/**
+ * The position nearest to liquidation: what the wallet-level distance and risk describe. Usually the
+ * primary (largest) position, but not always, e.g. a small, highly levered side bet.
+ */
+function closestPosition(wallet) {
+  return list(wallet.positions).find((p) => p.liq_distance_pct === wallet.liq_distance_pct) ?? wallet.primary;
+}
+
+/** History of the position whose distance the tile shows. */
 function closestSparkline(wallet) {
-  const closest = list(wallet.positions).find((p) => p.liq_distance_pct === wallet.liq_distance_pct);
-  return sparkline(closest?.liq_distance_history, walletName(wallet));
+  return sparkline(closestPosition(wallet)?.liq_distance_history, walletName(wallet));
+}
+
+/** "Liq $139.20", plus the coin when it isn't the primary position's, so the price matches the %. */
+function closestLiqHint(wallet) {
+  const near = closestPosition(wallet);
+  if (num(near?.liquidation_price) == null) return "";
+  const text = t("pos.liq", { price: price(near.liquidation_price) });
+  return near.coin === wallet.primary?.coin ? text : text + " · " + near.coin;
 }
 
 /**
@@ -289,7 +304,7 @@ export function signals(wallet) {
       t("sig.runway"),
       num(wallet.liq_distance_pct) == null ? riskLabel("none") : percent(wallet.liq_distance_pct),
       riskTone(wallet.risk),
-      num(p?.liquidation_price) == null ? "" : t("pos.liq", { price: price(p.liquidation_price) }),
+      closestLiqHint(wallet),
     ),
     funding,
     costSignal(p?.slippage),
