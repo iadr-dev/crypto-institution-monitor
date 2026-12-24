@@ -4,6 +4,10 @@ import {
   actionSummary,
   ago,
   escapeHtml,
+  kindClass,
+  msAttr,
+  riskClass,
+  sideClass,
   explorerUrl,
   meterFill,
   otherPositionsHtml,
@@ -34,13 +38,12 @@ const byFilter = (items) => (state.filter === "btc" ? items.filter((i) => i.is_b
 
 function card(wallet) {
   const p = wallet.primary;
-  const side = wallet.side.toLowerCase();
   const others = wallet.positions.slice(1);
   const action = wallet.last_action;
 
   const body = p
     ? `<div class="row">
-         <span class="side side-${side}">${wallet.side}</span>
+         <span class="side ${sideClass(wallet.side)}">${escapeHtml(wallet.side)}</span>
          <span class="num">${quantity(p.size, p.coin)}</span>
          <span class="dim num">${usd(p.notional_usd)}</span>
        </div>
@@ -48,13 +51,13 @@ function card(wallet) {
          <div><span class="k">uPnL</span><span class="num ${pnlClass(wallet.unrealized_pnl)}">${usd(wallet.unrealized_pnl, { signed: true })}</span></div>
          <div><span class="k">Liq price</span><span class="num">${price(p.liquidation_price)}</span></div>
          <div><span class="k">Mark</span><span class="num">${price(p.mark_price)}</span></div>
-         <div><span class="k">Leverage</span><span class="num">${p.leverage}x</span></div>
+         <div><span class="k">Leverage</span><span class="num">${Number(p.leverage)}x</span></div>
        </div>
        ${otherPositionsHtml(others)}`
     : `<div class="row"><span class="side side-flat">Flat</span><span class="dim">No open position</span></div>`;
 
   return `
-    <li class="card risk risk-${wallet.risk}${wallet.is_btc ? " is-btc" : ""}">
+    <li class="card risk ${riskClass(wallet.risk)}${wallet.is_btc ? " is-btc" : ""}">
       <div class="card-head">
         <a class="name" href="${explorerUrl(wallet.address)}" target="_blank" rel="noopener">
           ${escapeHtml(wallet.label)}${wallet.is_btc ? ' <span class="btc-badge">₿</span>' : ""}
@@ -64,8 +67,8 @@ function card(wallet) {
       ${wallet.liq_distance_pct != null ? `<div class="meter"><span style="width:${meterFill(wallet.liq_distance_pct)}%"></span></div>` : ""}
       ${body}
       <div class="foot">
-        <span>${escapeHtml(actionSummary(action))}${action ? ` · <span data-ago="${action.time_ms}">${ago(action.time_ms)}</span>` : ""}</span>
-        <span class="faint" data-ago="${wallet.updated_at_ms ?? ""}">${ago(wallet.updated_at_ms)}</span>
+        <span>${escapeHtml(actionSummary(action))}${action ? ` · <span data-ago="${msAttr(action.time_ms)}">${ago(action.time_ms)}</span>` : ""}</span>
+        <span class="faint" data-ago="${msAttr(wallet.updated_at_ms)}">${ago(wallet.updated_at_ms)}</span>
       </div>
     </li>`;
 }
@@ -74,10 +77,10 @@ function logItem(action) {
   const subject = action.coin ? `${escapeHtml(action.coin)} ` : "";
   return `
     <li class="log-item${action.is_btc ? " is-btc" : ""}">
-      <span class="kind kind-${action.kind.toLowerCase()}">${action.kind}</span>
+      <span class="kind ${kindClass(action.kind)}">${escapeHtml(action.kind)}</span>
       <div class="log-body">
         <div><strong>${escapeHtml(action.wallet_label)}</strong> ${subject}<span class="num">${usd(action.usd_value)}</span></div>
-        <div class="faint" data-ago="${action.time_ms}">${ago(action.time_ms)}</div>
+        <div class="faint" data-ago="${msAttr(action.time_ms)}">${ago(action.time_ms)}</div>
       </div>
     </li>`;
 }

@@ -21,10 +21,11 @@
       </div>
 
       <div class="controls">
-        <div class="segmented" role="group" aria-label="Filter wallets">
+        <fieldset class="segmented">
+          <legend class="sr-only">Filter wallets</legend>
           <button type="button" data-filter="all" aria-pressed="true">All</button>
           <button type="button" data-filter="btc" aria-pressed="false">₿ BTC only</button>
-        </div>
+        </fieldset>
         <output id="feed-status" class="feed-status status-offline" aria-live="polite">
           <span class="status-dot"></span>
           <span id="feed-label">Connecting…</span>

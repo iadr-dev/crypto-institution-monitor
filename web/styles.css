@@ -55,6 +55,8 @@ body {
 }
 
 .segmented {
+  margin: 0;
+  min-inline-size: 0; /* fieldset defaults */
   display: inline-flex;
   padding: 3px;
   border: 1px solid var(--line);

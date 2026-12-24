@@ -4,6 +4,10 @@ import {
   actionSummary,
   ago,
   escapeHtml,
+  kindClass,
+  msAttr,
+  riskClass,
+  sideClass,
   explorerUrl,
   meterFill,
   otherPositionsHtml,
@@ -41,11 +45,10 @@ function visibleActions() {
 
 function walletRow(wallet) {
   const p = wallet.primary;
-  const side = wallet.side.toLowerCase();
   const others = wallet.positions.slice(1);
   const position = p
     ? `<div class="num">${quantity(p.size, p.coin)}</div>
-       <div class="dim num">${usd(p.notional_usd)} · ${p.leverage}x</div>
+       <div class="dim num">${usd(p.notional_usd)} · ${Number(p.leverage)}x</div>
        <div class="faint num small">entry ${price(p.entry_price)}</div>
        ${otherPositionsHtml(others)}`
     : `<span class="dim">No open position</span>`;
@@ -60,33 +63,32 @@ function walletRow(wallet) {
   const action = wallet.last_action;
 
   return `
-    <tr class="risk risk-${wallet.risk}${wallet.is_btc ? " is-btc" : ""}">
+    <tr class="risk ${riskClass(wallet.risk)}${wallet.is_btc ? " is-btc" : ""}">
       <td data-label="Wallet">
         <div class="wallet-name">${escapeHtml(wallet.label)}${wallet.is_btc ? ' <span class="btc-badge">₿ BTC</span>' : ""}</div>
         <a class="faint num small" href="${explorerUrl(wallet.address)}" target="_blank" rel="noopener">${shortAddress(wallet.address)}</a>
       </td>
-      <td data-label="Side"><span class="side side-${side}">${wallet.side}</span></td>
+      <td data-label="Side"><span class="side ${sideClass(wallet.side)}">${escapeHtml(wallet.side)}</span></td>
       <td data-label="Position">${position}</td>
       <td data-label="uPnL" class="right num ${pnlClass(wallet.unrealized_pnl)}">${p ? usd(wallet.unrealized_pnl, { signed: true }) : "—"}</td>
       <td data-label="Liq. distance" class="liq">${liq}</td>
       <td data-label="Last action">
         <div>${escapeHtml(actionSummary(action))}</div>
-        ${action ? `<div class="faint small" data-ago="${action.time_ms}">${ago(action.time_ms)}</div>` : ""}
+        ${action ? `<div class="faint small" data-ago="${msAttr(action.time_ms)}">${ago(action.time_ms)}</div>` : ""}
       </td>
-      <td data-label="Updated" class="right faint small" data-ago="${wallet.updated_at_ms ?? ""}">${ago(wallet.updated_at_ms ?? "")}</td>
+      <td data-label="Updated" class="right faint small" data-ago="${msAttr(wallet.updated_at_ms)}">${ago(wallet.updated_at_ms)}</td>
     </tr>`;
 }
 
 function logItem(action) {
-  const kind = action.kind.toLowerCase();
   const subject = action.coin ? `${escapeHtml(action.coin)} ` : "";
   const size = action.size != null && action.coin ? ` · ${quantity(action.size, action.coin)}` : "";
   return `
     <li class="log-item${action.is_btc ? " is-btc" : ""}">
-      <span class="kind kind-${kind}">${action.kind}</span>
+      <span class="kind ${kindClass(action.kind)}">${escapeHtml(action.kind)}</span>
       <div class="log-body">
         <div><strong>${escapeHtml(action.wallet_label)}</strong> ${subject}<span class="num">${usd(action.usd_value)}</span><span class="dim num">${size}</span></div>
-        <div class="faint small" data-ago="${action.time_ms}">${ago(action.time_ms)}</div>
+        <div class="faint small" data-ago="${msAttr(action.time_ms)}">${ago(action.time_ms)}</div>
       </div>
     </li>`;
 }
@@ -99,7 +101,7 @@ function renderSummary(wallets, actions) {
   $("stat-pnl").textContent = usd(pnl, { signed: true });
   $("stat-pnl").className = `stat-value num ${pnl >= 0 ? "pos" : "neg"}`;
   $("stat-closest").innerHTML = closest
-    ? `<span class="risk risk-${closest.risk}"><span class="risk-chip">${percent(closest.liq_distance_pct)}</span></span> <span class="dim stat-sub">${escapeHtml(closest.label)}</span>`
+    ? `<span class="risk ${riskClass(closest.risk)}"><span class="risk-chip">${percent(closest.liq_distance_pct)}</span></span> <span class="dim stat-sub">${escapeHtml(closest.label)}</span>`
     : "—";
   $("stat-actions").textContent = String(actions.length);
 }

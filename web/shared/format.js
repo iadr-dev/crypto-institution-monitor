@@ -68,6 +68,63 @@ export const RISK_LABEL = {
   none: "No liq",
 };
 
+// --- API values -> CSS classes -------------------------------------------------------------
+// Never interpolate API strings into markup. Each helper maps the value onto a fixed set of
+// literal class names and falls back to a neutral one, so unexpected input can't inject HTML.
+
+export function riskClass(risk) {
+  switch (risk) {
+    case "critical":
+      return "risk-critical";
+    case "high":
+      return "risk-high";
+    case "medium":
+      return "risk-medium";
+    case "low":
+      return "risk-low";
+    default:
+      return "risk-none";
+  }
+}
+
+export function sideClass(side) {
+  switch (side) {
+    case "Long":
+      return "side-long";
+    case "Short":
+      return "side-short";
+    default:
+      return "side-flat";
+  }
+}
+
+export function kindClass(kind) {
+  switch (kind) {
+    case "Opened":
+      return "kind-opened";
+    case "Added":
+      return "kind-added";
+    case "Reduced":
+      return "kind-reduced";
+    case "Closed":
+      return "kind-closed";
+    case "Flipped":
+      return "kind-flipped";
+    case "Deposit":
+      return "kind-deposit";
+    case "Withdrawal":
+      return "kind-withdrawal";
+    default:
+      return "kind-other";
+  }
+}
+
+/** Numeric data attribute value; anything non-numeric becomes empty. */
+export function msAttr(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? String(n) : "";
+}
+
 /** CSS class for a PnL figure: green when positive, red when negative. */
 export function pnlClass(value) {
   if (value > 0) return "pos";
@@ -78,7 +135,7 @@ export function pnlClass(value) {
 /** "+ ETH Short $8.2K, SOL Long $1.1M" for a wallet's non-primary positions, or "" if there are none. */
 export function otherPositionsHtml(positions) {
   if (!positions.length) return "";
-  const items = positions.map((p) => escapeHtml(p.coin) + " " + p.side + " " + usd(p.notional_usd));
+  const items = positions.map((p) => escapeHtml(p.coin) + " " + escapeHtml(p.side) + " " + usd(p.notional_usd));
   return '<div class="more">+ ' + items.join(", ") + "</div>";
 }
 

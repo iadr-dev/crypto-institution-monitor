@@ -34,6 +34,10 @@ body {
 }
 
 .chips {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0; /* fieldset defaults */
   display: flex;
   gap: 8px;
 }
