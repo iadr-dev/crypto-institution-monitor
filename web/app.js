@@ -1,21 +1,20 @@
 import { connectDashboard } from "./shared/api.js";
+import { agoElement, h } from "./shared/dom.js";
 import {
   RISK_LABEL,
   actionSummary,
   ago,
-  escapeHtml,
-  kindClass,
-  msAttr,
-  riskClass,
-  sideClass,
   explorerUrl,
+  kindClass,
   meterFill,
-  otherPositionsHtml,
+  otherPositionsText,
   percent,
   pnlClass,
   price,
   quantity,
+  riskClass,
   shortAddress,
+  sideClass,
   startAgoTicker,
   usd,
 } from "./shared/format.js";
@@ -43,54 +42,86 @@ function visibleActions() {
 
 // --- rendering ------------------------------------------------------------------------------
 
+function positionCell(p, others) {
+  if (!p) return [h("span", { class: "dim" }, "No open position")];
+  return [
+    h("div", { class: "num" }, quantity(p.size, p.coin)),
+    h("div", { class: "dim num" }, `${usd(p.notional_usd)} · ${p.leverage}x`),
+    h("div", { class: "faint num small" }, `entry ${price(p.entry_price)}`),
+    others.length ? h("div", { class: "more" }, otherPositionsText(others)) : null,
+  ];
+}
+
+function liquidationCell(wallet, p) {
+  if (!p?.liquidation_price) return [h("span", { class: "dim" }, p ? "No liquidation price" : "—")];
+  return [
+    h(
+      "div",
+      { class: "risk-line" },
+      h("span", { class: "risk-chip num" }, percent(wallet.liq_distance_pct)),
+      " ",
+      h("span", { class: "dim" }, RISK_LABEL[wallet.risk] ?? RISK_LABEL.none),
+    ),
+    h("div", { class: "meter" }, h("span", { style: { width: `${meterFill(wallet.liq_distance_pct)}%` } })),
+    h("div", { class: "dim num small" }, `liq ${price(p.liquidation_price)}`),
+    h("div", { class: "faint num small" }, `mark ${price(p.mark_price)}`),
+  ];
+}
+
 function walletRow(wallet) {
   const p = wallet.primary;
-  const others = wallet.positions.slice(1);
-  const position = p
-    ? `<div class="num">${quantity(p.size, p.coin)}</div>
-       <div class="dim num">${usd(p.notional_usd)} · ${Number(p.leverage)}x</div>
-       <div class="faint num small">entry ${price(p.entry_price)}</div>
-       ${otherPositionsHtml(others)}`
-    : `<span class="dim">No open position</span>`;
-  const noLiquidation = p ? "No liquidation price" : "—";
-  const liq = p?.liquidation_price
-    ? `<div class="risk-line"><span class="risk-chip num">${percent(wallet.liq_distance_pct)}</span>
-         <span class="dim">${RISK_LABEL[wallet.risk]}</span></div>
-       <div class="meter"><span style="width:${meterFill(wallet.liq_distance_pct)}%"></span></div>
-       <div class="dim num small">liq ${price(p.liquidation_price)}</div>
-       <div class="faint num small">mark ${price(p.mark_price)}</div>`
-    : `<span class="dim">${noLiquidation}</span>`;
   const action = wallet.last_action;
-
-  return `
-    <tr class="risk ${riskClass(wallet.risk)}${wallet.is_btc ? " is-btc" : ""}">
-      <td data-label="Wallet">
-        <div class="wallet-name">${escapeHtml(wallet.label)}${wallet.is_btc ? ' <span class="btc-badge">₿ BTC</span>' : ""}</div>
-        <a class="faint num small" href="${explorerUrl(wallet.address)}" target="_blank" rel="noopener">${shortAddress(wallet.address)}</a>
-      </td>
-      <td data-label="Side"><span class="side ${sideClass(wallet.side)}">${escapeHtml(wallet.side)}</span></td>
-      <td data-label="Position">${position}</td>
-      <td data-label="uPnL" class="right num ${pnlClass(wallet.unrealized_pnl)}">${p ? usd(wallet.unrealized_pnl, { signed: true }) : "—"}</td>
-      <td data-label="Liq. distance" class="liq">${liq}</td>
-      <td data-label="Last action">
-        <div>${escapeHtml(actionSummary(action))}</div>
-        ${action ? `<div class="faint small" data-ago="${msAttr(action.time_ms)}">${ago(action.time_ms)}</div>` : ""}
-      </td>
-      <td data-label="Updated" class="right faint small" data-ago="${msAttr(wallet.updated_at_ms)}">${ago(wallet.updated_at_ms)}</td>
-    </tr>`;
+  return h(
+    "tr",
+    { class: `risk ${riskClass(wallet.risk)}${wallet.is_btc ? " is-btc" : ""}` },
+    h(
+      "td",
+      { "data-label": "Wallet" },
+      h("div", { class: "wallet-name" }, wallet.label, wallet.is_btc ? [" ", h("span", { class: "btc-badge" }, "₿ BTC")] : null),
+      h(
+        "a",
+        { class: "faint num small", href: explorerUrl(wallet.address), target: "_blank", rel: "noopener" },
+        shortAddress(wallet.address),
+      ),
+    ),
+    h("td", { "data-label": "Side" }, h("span", { class: `side ${sideClass(wallet.side)}` }, wallet.side)),
+    h("td", { "data-label": "Position" }, positionCell(p, wallet.positions.slice(1))),
+    h(
+      "td",
+      { "data-label": "uPnL", class: `right num ${pnlClass(wallet.unrealized_pnl)}` },
+      p ? usd(wallet.unrealized_pnl, { signed: true }) : "—",
+    ),
+    h("td", { "data-label": "Liq. distance", class: "liq" }, liquidationCell(wallet, p)),
+    h(
+      "td",
+      { "data-label": "Last action" },
+      h("div", {}, actionSummary(action)),
+      action ? agoElement("div", action.time_ms, "faint small", ago) : null,
+    ),
+    agoElement("td", wallet.updated_at_ms, "right faint small", ago),
+  );
 }
 
 function logItem(action) {
-  const subject = action.coin ? `${escapeHtml(action.coin)} ` : "";
   const size = action.size != null && action.coin ? ` · ${quantity(action.size, action.coin)}` : "";
-  return `
-    <li class="log-item${action.is_btc ? " is-btc" : ""}">
-      <span class="kind ${kindClass(action.kind)}">${escapeHtml(action.kind)}</span>
-      <div class="log-body">
-        <div><strong>${escapeHtml(action.wallet_label)}</strong> ${subject}<span class="num">${usd(action.usd_value)}</span><span class="dim num">${size}</span></div>
-        <div class="faint small" data-ago="${msAttr(action.time_ms)}">${ago(action.time_ms)}</div>
-      </div>
-    </li>`;
+  return h(
+    "li",
+    { class: `log-item${action.is_btc ? " is-btc" : ""}` },
+    h("span", { class: `kind ${kindClass(action.kind)}` }, action.kind),
+    h(
+      "div",
+      { class: "log-body" },
+      h(
+        "div",
+        {},
+        h("strong", {}, action.wallet_label),
+        action.coin ? ` ${action.coin} ` : " ",
+        h("span", { class: "num" }, usd(action.usd_value)),
+        h("span", { class: "dim num" }, size),
+      ),
+      agoElement("div", action.time_ms, "faint small", ago),
+    ),
+  );
 }
 
 function renderSummary(wallets, actions) {
@@ -100,10 +131,20 @@ function renderSummary(wallets, actions) {
   $("stat-notional").textContent = usd(notional);
   $("stat-pnl").textContent = usd(pnl, { signed: true });
   $("stat-pnl").className = `stat-value num ${pnl >= 0 ? "pos" : "neg"}`;
-  $("stat-closest").innerHTML = closest
-    ? `<span class="risk ${riskClass(closest.risk)}"><span class="risk-chip">${percent(closest.liq_distance_pct)}</span></span> <span class="dim stat-sub">${escapeHtml(closest.label)}</span>`
-    : "—";
+  $("stat-closest").replaceChildren(
+    ...(closest
+      ? [
+          h("span", { class: `risk ${riskClass(closest.risk)}` }, h("span", { class: "risk-chip" }, percent(closest.liq_distance_pct))),
+          " ",
+          h("span", { class: "dim stat-sub" }, closest.label),
+        ]
+      : ["—"]),
+  );
   $("stat-actions").textContent = String(actions.length);
+}
+
+function placeholder(tag, text, colspan) {
+  return h(tag, { class: "placeholder" }, colspan ? h("td", { colspan }, text) : text);
 }
 
 function render() {
@@ -111,8 +152,10 @@ function render() {
   const wallets = visibleWallets();
   const actions = visibleActions();
   $("wallet-count").textContent = String(state.dashboard.wallets.length);
-  $("wallet-rows").innerHTML = wallets.map(walletRow).join("") || `<tr class="placeholder"><td colspan="7">No wallets</td></tr>`;
-  $("action-log").innerHTML = actions.map(logItem).join("") || `<li class="placeholder">No activity in the last 24 hours</li>`;
+  $("wallet-rows").replaceChildren(...(wallets.length ? wallets.map(walletRow) : [placeholder("tr", "No wallets", 7)]));
+  $("action-log").replaceChildren(
+    ...(actions.length ? actions.map(logItem) : [placeholder("li", "No activity in the last 24 hours")]),
+  );
   $("log-count").textContent = `${actions.length} events`;
   renderSummary(wallets, actions);
   renderStatus();

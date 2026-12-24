@@ -1,4 +1,5 @@
-// Formatting helpers shared by the web dashboard and the mobile PWA.
+// Text formatting shared by the web dashboard and the mobile PWA. Every helper returns plain text;
+// markup is built with dom.js, never from strings.
 
 const SUFFIXES = [
   [1e9, "B"],
@@ -32,7 +33,7 @@ export function quantity(value, coin) {
     magnitude >= 1e6
       ? `${(magnitude / 1e6).toFixed(2)}M`
       : magnitude.toLocaleString("en-US", { maximumFractionDigits: magnitude >= 1 ? 2 : 4 });
-  return `${text} ${escapeHtml(coin)}`;
+  return `${text} ${coin}`;
 }
 
 export function percent(value) {
@@ -52,12 +53,8 @@ export function shortAddress(address) {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
 
-export function escapeHtml(text) {
-  return String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.codePointAt(0)};`);
-}
-
 export function explorerUrl(address) {
-  return `https://app.hyperliquid.xyz/explorer/address/${address}`;
+  return `https://app.hyperliquid.xyz/explorer/address/${encodeURIComponent(address)}`;
 }
 
 export const RISK_LABEL = {
@@ -69,8 +66,8 @@ export const RISK_LABEL = {
 };
 
 // --- API values -> CSS classes -------------------------------------------------------------
-// Never interpolate API strings into markup. Each helper maps the value onto a fixed set of
-// literal class names and falls back to a neutral one, so unexpected input can't inject HTML.
+// Each helper maps an API value onto a fixed set of class names with a neutral fallback, so
+// unexpected values can't produce arbitrary classes.
 
 export function riskClass(risk) {
   switch (risk) {
@@ -119,12 +116,6 @@ export function kindClass(kind) {
   }
 }
 
-/** Numeric data attribute value; anything non-numeric becomes empty. */
-export function msAttr(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? String(n) : "";
-}
-
 /** CSS class for a PnL figure: green when positive, red when negative. */
 export function pnlClass(value) {
   if (value > 0) return "pos";
@@ -133,10 +124,9 @@ export function pnlClass(value) {
 }
 
 /** "+ ETH Short $8.2K, SOL Long $1.1M" for a wallet's non-primary positions, or "" if there are none. */
-export function otherPositionsHtml(positions) {
+export function otherPositionsText(positions) {
   if (!positions.length) return "";
-  const items = positions.map((p) => escapeHtml(p.coin) + " " + escapeHtml(p.side) + " " + usd(p.notional_usd));
-  return '<div class="more">+ ' + items.join(", ") + "</div>";
+  return "+ " + positions.map((p) => `${p.coin} ${p.side} ${usd(p.notional_usd)}`).join(", ");
 }
 
 export function actionSummary(action) {
