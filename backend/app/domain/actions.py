@@ -62,6 +62,9 @@ def _combine(previous: Action, current: Action) -> Action:
         time_ms=current.time_ms,
         usd_value=previous.usd_value + current.usd_value,
         size=(previous.size or 0.0) + (current.size or 0.0),
+        crossed_usd=previous.crossed_usd + current.crossed_usd,
+        twap=previous.twap or current.twap,
+        fills=previous.fills + current.fills,
     )
 
 

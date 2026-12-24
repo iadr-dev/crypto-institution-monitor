@@ -6,13 +6,30 @@ https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint
 
 from __future__ import annotations
 
+import base64
+import json
 import logging
 import math
-from collections.abc import Callable, Iterable, Mapping
+import zlib
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from typing import Any
 
 from app.domain.actions import classify_position_change
-from app.domain.models import AccountSnapshot, Action, ActionKind, Position
+from app.domain.market import order_kind
+from app.domain.models import (
+    AccountSnapshot,
+    Action,
+    ActionKind,
+    BookLevel,
+    MarketContext,
+    OpenOrder,
+    OrderBook,
+    OrderKind,
+    OrderSide,
+    Position,
+    TrackRecord,
+)
+from app.domain.track import win_rate_pct
 
 log = logging.getLogger(__name__)
 
@@ -54,14 +71,128 @@ def parse_clearinghouse_state(raw: Json) -> AccountSnapshot:
     )
 
 
-def parse_mids(raw: Json) -> dict[str, float]:
-    """`allMids` contains spot pairs ("@107", "PURR/USDC") and outcome tokens ("#123"); keep perps only."""
-    return {coin: _float(px) for coin, px in raw.items() if coin[:1] not in "@#" and "/" not in coin}
+def is_perp_coin(coin: str) -> bool:
+    """Default-dex perps only: spot pairs ("@107", "PURR/USDC"), outcome tokens ("#123") and builder dexes ("xyz:GOLD") are out."""
+    return bool(coin) and coin[0] not in "@#" and "/" not in coin and ":" not in coin
+
+
+def parse_fast_asset_ctxs(data: str) -> tuple[dict[str, float], dict[str, float]]:
+    """`fastAssetCtxs` pushes base64 of a raw-DEFLATE JSON `{coin: {markPx, midPx}}`. Returns `(marks, mids)`."""
+    contexts = json.loads(zlib.decompress(base64.b64decode(data), wbits=-15))
+    return _quotes(contexts.items())
+
+
+def _quotes(rows: Iterable[tuple[str, Json]]) -> tuple[dict[str, float], dict[str, float]]:
+    marks: dict[str, float] = {}
+    mids: dict[str, float] = {}
+    for coin, ctx in rows:
+        if not is_perp_coin(coin):
+            continue
+        for target, key in ((marks, "markPx"), (mids, "midPx")):
+            price = _float(ctx.get(key))
+            if price > 0:
+                target[coin] = price
+    return marks, mids
+
+
+def _asset_rows(raw: Sequence[Any]) -> Iterator[tuple[str, Json]]:
+    """`metaAndAssetCtxs` is `[meta, ctxs]`; the universe and ctx lists are index-aligned."""
+    universe, contexts = raw[0]["universe"], raw[1]
+    return zip((asset["name"] for asset in universe), contexts, strict=False)
+
+
+def parse_meta_quotes(raw: Sequence[Any]) -> tuple[dict[str, float], dict[str, float]]:
+    return _quotes(_asset_rows(raw))
+
+
+def parse_market_contexts(raw: Sequence[Any]) -> dict[str, MarketContext]:
+    return {
+        coin: MarketContext(
+            funding_rate=_float(ctx.get("funding")),
+            open_interest=_float(ctx.get("openInterest")),
+            oracle_price=_float(ctx.get("oraclePx")),
+            day_volume_usd=_float(ctx.get("dayNtlVlm")),
+        )
+        for coin, ctx in _asset_rows(raw)
+        if is_perp_coin(coin)
+    }
+
+
+def parse_order_book(raw: Json) -> OrderBook:
+    bids, asks = (tuple(BookLevel(_float(lv["px"]), _float(lv["sz"])) for lv in side) for side in raw["levels"])
+    return OrderBook(coin=raw["coin"], bids=bids, asks=asks, time_ms=int(raw.get("time") or 0))
+
+
+# --- open orders ------------------------------------------------------------------------------
+
+_MARKET_TRIGGERS = frozenset({OrderKind.STOP_LOSS, OrderKind.TAKE_PROFIT})
+
+
+def parse_open_order(raw: Json) -> OpenOrder | None:
+    coin = str(raw["coin"])
+    if not is_perp_coin(coin):
+        return None
+    order_type = str(raw.get("orderType", ""))
+    kind = order_kind(order_type)
+    trigger = _float(raw.get("triggerPx")) if raw.get("isTrigger") else 0.0
+    limit = _float(raw.get("limitPx"))
+    market_trigger = kind in _MARKET_TRIGGERS and order_type.endswith("Market")
+    return OpenOrder(
+        coin=coin,
+        side=OrderSide.BUY if raw.get("side") == "B" else OrderSide.SELL,
+        size=_float(raw.get("sz")),
+        kind=kind,
+        trigger_price=trigger if trigger > 0 else None,
+        limit_price=limit if limit > 0 and not market_trigger else None,
+        reduce_only=bool(raw.get("reduceOnly")),
+        condition=str(raw.get("triggerCondition") or ""),
+        placed_at_ms=int(raw.get("timestamp") or 0),
+    )
+
+
+# --- track record -----------------------------------------------------------------------------
+
+TRACK_WINDOWS = {"week": "perpWeek", "month": "perpMonth", "all_time": "perpAllTime"}
+
+
+def _portfolio_window(raw: Sequence[Any], name: str) -> tuple[float | None, float | None]:
+    """`(pnl, volume)` of one `portfolio` window; pnl is the last point of its history."""
+    for window, body in raw:
+        if window == name:
+            history = body.get("pnlHistory") or ()
+            pnl = _optional_float(history[-1][1]) if history else None
+            return pnl, _optional_float(body.get("vlm"))
+    return None, None
+
+
+def closed_order_pnls(fills: Iterable[Json]) -> list[float]:
+    """Realised PnL per closing order: perp fills that do not open, summed by order id."""
+    by_order: dict[Any, float] = {}
+    for fill in fills:
+        if not _is_perp_fill(fill) or str(fill.get("dir", "")).startswith("Open"):
+            continue
+        by_order[fill.get("oid")] = by_order.get(fill.get("oid"), 0.0) + _float(fill.get("closedPnl"))
+    return list(by_order.values())
+
+
+def parse_track_record(portfolio: Sequence[Any], fills_30d: Iterable[Json], now_ms: int) -> TrackRecord:
+    week, _ = _portfolio_window(portfolio, TRACK_WINDOWS["week"])
+    month, month_volume = _portfolio_window(portfolio, TRACK_WINDOWS["month"])
+    all_time, _ = _portfolio_window(portfolio, TRACK_WINDOWS["all_time"])
+    pnls = closed_order_pnls(fills_30d)
+    return TrackRecord(
+        pnl_7d_usd=week,
+        pnl_30d_usd=month,
+        pnl_all_time_usd=all_time,
+        volume_30d_usd=month_volume,
+        win_rate_30d_pct=win_rate_pct(pnls),
+        closed_trades_30d=len(pnls),
+        updated_at_ms=now_ms,
+    )
 
 
 def _is_perp_fill(raw: Json) -> bool:
-    coin = str(raw.get("coin", ""))
-    return raw.get("dir") not in ("Buy", "Sell") and not coin.startswith("@") and "/" not in coin
+    return raw.get("dir") not in ("Buy", "Sell") and is_perp_coin(str(raw.get("coin", "")))
 
 
 def parse_fill(raw: Json) -> Action | None:
@@ -75,13 +206,16 @@ def parse_fill(raw: Json) -> Action | None:
     kind = classify_position_change(start, end)
     if kind is None:
         return None
+    usd = size * _float(raw.get("px"))
     return Action(
         kind=kind,
         time_ms=int(raw["time"]),
         ref=f"fill:{raw.get('tid')}",
-        usd_value=size * _float(raw.get("px")),
+        usd_value=usd,
         coin=raw["coin"],
         size=size,
+        crossed_usd=usd if raw.get("crossed") else 0.0,
+        twap=raw.get("twapId") is not None,
     )
 
 

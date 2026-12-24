@@ -38,6 +38,32 @@ class RiskLevel(StrEnum):
     NONE = "none"
 
 
+class OrderKind(StrEnum):
+    STOP_LOSS = "stop_loss"
+    TAKE_PROFIT = "take_profit"
+    TRAILING_STOP = "trailing_stop"
+    LIMIT = "limit"
+
+
+class OrderSide(StrEnum):
+    BUY = "buy"
+    SELL = "sell"
+
+
+class ExecutionStyle(StrEnum):
+    TWAP = "twap"
+    TAKER = "taker"
+    MAKER = "maker"
+    MIXED = "mixed"
+
+
+class ConsensusStance(StrEnum):
+    ALL_LONG = "all_long"
+    ALL_SHORT = "all_short"
+    SPLIT = "split"
+    ALL_FLAT = "all_flat"
+
+
 @dataclass(frozen=True, slots=True)
 class Wallet:
     label: str
@@ -85,3 +111,56 @@ class Action:
     usd_value: float
     coin: str | None = None
     size: float | None = None  # absolute coin quantity for trade actions
+    crossed_usd: float = 0.0  # notional that crossed the spread (taker liquidity)
+    twap: bool = False  # any fill belonged to a TWAP order
+    fills: int = 1  # number of exchange fills merged into this action
+
+
+@dataclass(frozen=True, slots=True)
+class MarketContext:
+    """Per-coin exchange stats from `metaAndAssetCtxs`. Mark price is deliberately not here: it ticks via websocket."""
+
+    funding_rate: float  # hourly, as a fraction (0.0000125 = 0.00125%)
+    open_interest: float  # in coins
+    oracle_price: float
+    day_volume_usd: float
+
+
+@dataclass(frozen=True, slots=True)
+class OpenOrder:
+    coin: str
+    side: OrderSide
+    size: float
+    kind: OrderKind
+    trigger_price: float | None
+    limit_price: float | None
+    reduce_only: bool
+    condition: str
+    placed_at_ms: int
+
+
+@dataclass(frozen=True, slots=True)
+class TrackRecord:
+    pnl_7d_usd: float | None
+    pnl_30d_usd: float | None
+    pnl_all_time_usd: float | None
+    volume_30d_usd: float | None
+    win_rate_30d_pct: float | None
+    closed_trades_30d: int
+    updated_at_ms: int
+
+
+@dataclass(frozen=True, slots=True)
+class BookLevel:
+    price: float
+    size: float
+
+
+@dataclass(frozen=True, slots=True)
+class OrderBook:
+    """Top of the book, best price first on both sides."""
+
+    coin: str
+    bids: tuple[BookLevel, ...]
+    asks: tuple[BookLevel, ...]
+    time_ms: int

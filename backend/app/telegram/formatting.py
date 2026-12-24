@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from html import escape
 
-from app.domain.alerts import Alert, AlertKind
-from app.domain.models import ActionKind, RiskLevel, Side
-from app.domain.views import ActionView, DashboardView, WalletView
+from app.domain.alerts import POSITION_ALERTS, Alert, AlertKind
+from app.domain.models import ActionKind, ConsensusStance, ExecutionStyle, OrderKind, RiskLevel, Side
+from app.domain.views import ActionView, BtcConsensus, DashboardView, OrderView, PositionView, WalletView
 
 RISK_ICON = {
     RiskLevel.CRITICAL: "🔴",
@@ -94,12 +95,35 @@ def action_phrase(action: ActionView, now_ms: int) -> str:
     return f"{escape(what)} · {ago(action.time_ms, now_ms)}"
 
 
-def status_message(dashboard: DashboardView, wallets: Iterable[WalletView], title: str, dashboard_url: str) -> str:
+STANCE_TEXT = {
+    ConsensusStance.ALL_LONG: "ALL LONG",
+    ConsensusStance.ALL_SHORT: "ALL SHORT",
+    ConsensusStance.SPLIT: "SPLIT",
+    ConsensusStance.ALL_FLAT: "ALL FLAT",
+}
+
+
+def consensus_line(consensus: BtcConsensus) -> str:
+    parts = [f"Consensus: <b>{STANCE_TEXT[consensus.stance]}</b>"]
+    groups = (("long", consensus.long_wallets), ("short", consensus.short_wallets), ("flat", consensus.flat_wallets))
+    parts += [f"{word} {escape(', '.join(labels))}" for word, labels in groups if labels]
+    parts.append(f"net {consensus.net_btc:+,.0f} BTC")
+    return " · ".join(parts)
+
+
+def status_message(
+    dashboard: DashboardView,
+    wallets: Iterable[WalletView],
+    title: str,
+    dashboard_url: str,
+    consensus: BtcConsensus | None = None,
+) -> str:
     now = dashboard.generated_at_ms
     blocks = [wallet_block(view, now) for view in wallets]
     feed = dashboard.feed
     footer = f"<i>{utc_clock(now)} · feed: {escape(feed.mode)}{'' if feed.connected else ' (degraded)'}</i>"
-    parts = [f"<b>{escape(title)}</b> <i>(closest to liquidation first)</i>", *blocks, footer]
+    heading = f"<b>{escape(title)}</b> <i>(closest to liquidation first)</i>"
+    parts = [heading, *([consensus_line(consensus)] if consensus else []), *blocks, footer]
     if dashboard_url:
         parts.append(f'<a href="{escape(dashboard_url)}">Open dashboard</a>')
     return "\n\n".join(parts)
@@ -147,8 +171,102 @@ _ALERT_RENDERERS: dict[AlertKind, AlertRenderer] = {
 }
 
 
-def alert_message(alert: Alert) -> str:
+# --- position-alert context -------------------------------------------------------------------
+
+EXECUTION_TEXT = {
+    ExecutionStyle.TAKER: "aggressive taker",
+    ExecutionStyle.MAKER: "passive maker",
+    ExecutionStyle.TWAP: "TWAP",
+    ExecutionStyle.MIXED: "mixed taker/maker",
+}
+EXIT_LABEL = {
+    OrderKind.STOP_LOSS: "stop loss",
+    OrderKind.TAKE_PROFIT: "take profit",
+    OrderKind.TRAILING_STOP: "trailing stop",
+}
+COPY_TIER_USD = 100_000
+MAX_EXIT_LINES = 2
+_BIG_NUMBER = re.compile(r"\d{4,}(?:\.\d+)?")
+
+
+def _level(value: float) -> str:
+    return f"${value:,.0f}" if value >= 1000 else price(value)
+
+
+def _thousands(text: str) -> str:
+    return _BIG_NUMBER.sub(lambda m: f"{float(m.group()):,.0f}", text)
+
+
+def _entry_line(position: PositionView) -> str:
+    line = f"Entry {_level(position.entry_price)} · mark {_level(position.mark_price)}"
+    if position.move_since_entry_pct is not None:
+        line += f" ({position.move_since_entry_pct:+.1f}% since entry)"
+    return line
+
+
+def _how_line(trade: ActionView) -> str | None:
+    if trade.execution is None:
+        return None
+    style = EXECUTION_TEXT[ExecutionStyle(trade.execution)]
+    return f"How: {style} · {trade.fills} fill{'' if trade.fills == 1 else 's'}"
+
+
+def _market_line(position: PositionView) -> str | None:
+    parts: list[str] = []
+    market = position.market
+    if market:
+        parts.append(f"funding {market.funding_rate_hourly_pct:+.4f}%/h{' (pays)' if market.pays_funding else ''}")
+        if market.oi_share_pct is not None:
+            parts.append(f"OI share {market.oi_share_pct:.1f}%")
+    tier = next((t for t in position.slippage.tiers if t.notional_usd == COPY_TIER_USD), None) if position.slippage else None
+    if tier is not None:
+        cost = f"≈ {tier.bps:.1f} bps" if tier.bps is not None else "beyond the visible book"
+        parts.append(f"copy ${COPY_TIER_USD // 1000}k {cost}")
+    return f"Market: {' · '.join(parts)}" if parts else None
+
+
+def _exit_text(order: OrderView) -> str:
+    label = EXIT_LABEL[order.kind]
+    if order.kind is OrderKind.TRAILING_STOP:
+        clause = order.condition.split(",")[0].strip()
+        return f"{label}, {escape(_thousands(clause[:1].lower() + clause[1:]))}" if clause else label
+    reference = order.trigger_price if order.trigger_price is not None else order.limit_price
+    if reference is None:
+        return label
+    away = f" ({order.distance_pct:.1f}% away)" if order.distance_pct is not None else ""
+    return f"{label} {_level(reference)}{away}"
+
+
+def _exit_line(position: PositionView) -> str | None:
+    exits = [_exit_text(o) for o in position.orders if o.kind in EXIT_LABEL][:MAX_EXIT_LINES]
+    return f"Exit: {' · '.join(exits)}" if exits else None
+
+
+def alert_context_lines(alert: Alert) -> list[str]:
+    """Extra lines for position alerts: how the whale entered, where they exit, whether copying is chasing."""
+    position = alert.position
+    if alert.kind not in POSITION_ALERTS or position is None:
+        return []
+    lines = [
+        _entry_line(position),
+        _how_line(alert.trade) if alert.trade else None,
+        _market_line(position),
+        _exit_line(position),
+    ]
+    return [line for line in lines if line]
+
+
+def latency_text(latency_ms: int) -> str:
+    seconds = max(latency_ms, 0) / 1000
+    return f"{seconds:.1f}s" if seconds < 60 else f"{seconds / 60:.1f}m"
+
+
+def alert_message(alert: Alert, latency_ms: int | None = None) -> str:
     wallet = alert.wallet
     header = f"<b>{escape(wallet.label)}</b>{BTC_TAG if wallet.is_btc else ''}"
     link = f'<a href="{EXPLORER_URL.format(address=wallet.address)}">explorer</a>'
-    return f"{header} {_ALERT_RENDERERS[alert.kind](alert)}\n<i>{utc_clock(alert.time_ms)}</i> · {link}"
+    lines = [f"{header} {_ALERT_RENDERERS[alert.kind](alert)}", *alert_context_lines(alert)]
+    if latency_ms is not None and alert.kind in POSITION_ALERTS:
+        lines.append(f"⏱ {latency_text(latency_ms)} after exchange update")
+    lines.append(f"<i>{utc_clock(alert.time_ms)}</i> · {link}")
+    return "\n".join(lines)

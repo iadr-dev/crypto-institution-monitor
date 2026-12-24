@@ -13,7 +13,19 @@ import random
 from dataclasses import dataclass
 
 from app.domain.actions import classify_position_change
-from app.domain.models import AccountSnapshot, Action, ActionKind, Position
+from app.domain.models import (
+    AccountSnapshot,
+    Action,
+    ActionKind,
+    BookLevel,
+    MarketContext,
+    OpenOrder,
+    OrderBook,
+    OrderKind,
+    OrderSide,
+    Position,
+    TrackRecord,
+)
 from app.services.tracker import Tracker, now_ms
 
 log = logging.getLogger(__name__)
@@ -23,6 +35,42 @@ EVENT_EVERY_TICKS = (15, 40)
 START_PRICES = {"BTC": 87_000.0, "ETH": 2_950.0, "HYPE": 26.0, "SOL": 125.0}
 SEED_TRADE_SIZE = {"BTC": 25.0, "ETH": 800.0, "HYPE": 40_000.0, "SOL": 9_000.0}
 VOLATILITY = {"BTC": 0.0012, "ETH": 0.0016, "HYPE": 0.003, "SOL": 0.002}
+MARK_NOISE = 0.0001  # the exchange mark trails the book mid by a hair
+
+# coin -> (hourly funding fraction, open interest in coins, mark premium over oracle, 24h volume USD).
+# Mixed funding signs so both "pays" and "receives" show up.
+MARKET = {
+    "BTC": (0.0000125, 48_700.0, -0.00035, 1.82e9),
+    "ETH": (-0.00002, 1_900_000.0, 0.0002, 9.4e8),
+    "HYPE": (0.00005, 38_000_000.0, 0.0006, 4.1e8),
+    "SOL": (-0.00001, 9_000_000.0, -0.0001, 2.6e8),
+}
+# coin -> (USD resting per book level, spacing between levels in bps). SOL and HYPE are thin: $1M cannot fill.
+BOOK_DEPTH = {"BTC": (400_000.0, 0.2), "ETH": (150_000.0, 0.5), "SOL": (40_000.0, 1.5), "HYPE": (20_000.0, 3.0)}
+BOOK_LEVELS = 20
+MARKET_EVERY_TICKS = 30
+BOOK_EVERY_TICKS = 5
+TRACK_EVERY_TICKS = 60
+PHASE_EVERY_TICKS = 30
+BTC_WALLET_SIZE = {"BTC Short": 450.0, "BTC Flip": 310.0, "BTC Bottom": 520.0}
+# BTC wallet stances over time (short, flip, bottom): cycles through every consensus state.
+CONSENSUS_PHASES = ((-1, 1, 1), (1, 1, 1), (-1, 1, 1), (-1, -1, -1), (0, 0, 0))
+# (probability weight, crossed share of notional, twap, (min fills, max fills))
+EXECUTION_MIX = {
+    "taker": (4, 0.95, False, (1, 14)),
+    "maker": (2, 0.05, False, (1, 6)),
+    "mixed": (2, 0.5, False, (2, 9)),
+    "twap": (1, 0.6, True, (30, 120)),
+}
+# wallet label -> (7d pnl, 30d pnl, all-time pnl, 30d volume, win rate % or None, closed orders 30d)
+TRACKS = {
+    "BTC Short": (-876_940.0, 12_963_425.19, 40_123_456.0, 16_262_600.77, 58.3, 24),
+    "BTC Flip": (1_204_000.0, 3_480_000.0, 9_870_000.0, 88_500_000.0, 61.5, 78),
+    "BTC Bottom": (-310_500.0, 640_200.0, 22_750_000.0, 41_300_000.0, 47.2, 36),
+    "Maji": (88_300.0, -420_700.0, 1_950_000.0, 12_400_000.0, 44.0, 91),
+    "ETH New": (0.0, 0.0, 0.0, 0.0, None, 0),
+    "HYPE Top": (2_650_000.0, 9_120_000.0, 14_300_000.0, 63_900_000.0, 66.7, 15),
+}
 
 
 @dataclass
@@ -54,8 +102,10 @@ class DemoFeed:
         self._tracker = tracker
         self._rng = random.Random(seed)
         self._prices = dict(START_PRICES)
+        self._marks = dict(START_PRICES)
         self._books = {w.address: [_SimPosition(**vars(p)) for p in _SEED.get(w.label, [])] for w in tracker.wallets}
         self._refs = itertools.count(1)
+        self._started_ms = now_ms()
 
     async def run(self) -> None:
         log.info("DEMO MODE: serving simulated data, no Hyperliquid API calls are made")
@@ -67,13 +117,23 @@ class DemoFeed:
             if tick == next_event:
                 self._random_event()
                 next_event = tick + self._rng.randint(*EVENT_EVERY_TICKS)
+            if tick and tick % PHASE_EVERY_TICKS == 0:
+                self._apply_consensus_phase(CONSENSUS_PHASES[(tick // PHASE_EVERY_TICKS) % len(CONSENSUS_PHASES)])
             self._publish()
+            if tick % MARKET_EVERY_TICKS == 0:
+                self._publish_market()
+            if tick % BOOK_EVERY_TICKS == 0:
+                self._publish_books()
+            if tick % TRACK_EVERY_TICKS == 0:
+                self._publish_tracks()
             await asyncio.sleep(TICK_S)
 
     def _walk_prices(self) -> None:
         for coin, price in self._prices.items():
             self._prices[coin] = price * (1 + self._rng.gauss(0, VOLATILITY[coin]))
-        self._tracker.apply_mids(self._prices)
+        marks = {coin: price * (1 + self._rng.gauss(0, MARK_NOISE)) for coin, price in self._prices.items()}
+        self._marks = marks
+        self._tracker.apply_quotes(marks, self._prices)
         self._tracker.record_message()
 
     def _publish(self) -> None:
@@ -82,6 +142,58 @@ class DemoFeed:
             positions = {p.coin: self._to_position(p) for p in book}
             equity = sum(p.margin_used + p.unrealized_pnl for p in positions.values()) + 250_000
             self._tracker.apply_account(address, AccountSnapshot(positions, equity, time_ms))
+            self._tracker.apply_orders(address, self._exit_orders(address, book))
+
+    def _publish_market(self) -> None:
+        contexts = {}
+        for coin, (funding, open_interest, premium, volume) in MARKET.items():
+            mark = self._marks[coin]
+            drift = 1 + self._rng.gauss(0, 0.02)
+            contexts[coin] = MarketContext(funding * drift, open_interest * drift, mark / (1 + premium), volume * drift)
+        self._tracker.apply_market(contexts)
+
+    def _publish_books(self) -> None:
+        for coin in self._tracker.watched_coins:
+            self._tracker.apply_book(self._order_book(coin))
+
+    def _publish_tracks(self) -> None:
+        for wallet in self._tracker.wallets:
+            pnl_7d, pnl_30d, pnl_all, volume, win_rate, closed = TRACKS[wallet.label]
+            self._tracker.apply_track_record(
+                wallet.address, TrackRecord(pnl_7d, pnl_30d, pnl_all, volume, win_rate, closed, now_ms())
+            )
+
+    def _order_book(self, coin: str) -> OrderBook:
+        mid = self._prices[coin]
+        level_usd, step_bps = BOOK_DEPTH[coin]
+        half_spread = step_bps / 2 / 10_000
+
+        def side(sign: int) -> tuple[BookLevel, ...]:
+            levels = []
+            for i in range(BOOK_LEVELS):
+                px = mid * (1 + sign * (half_spread + i * step_bps / 10_000))
+                levels.append(BookLevel(px, level_usd * self._rng.uniform(0.8, 1.2) / px))
+            return tuple(levels)
+
+        return OrderBook(coin, bids=side(-1), asks=side(1), time_ms=now_ms())
+
+    def _exit_orders(self, address: str, book: list[_SimPosition]) -> list[OpenOrder]:
+        """A stop loss and a take profit per position; the BTC Short wallet also trails its stop, like the real one."""
+        label = self._tracker.wallet(address).label
+        placed = self._started_ms - 2 * 3_600_000
+        orders: list[OpenOrder] = []
+        for sim in book:
+            sign = 1 if sim.size > 0 else -1
+            exit_side = OrderSide.SELL if sign > 0 else OrderSide.BUY
+            stop = sim.entry * (1 - sign * (1 / sim.leverage - 0.01) * 0.55)
+            target = sim.entry * (1 + sign * 0.18)
+            size = abs(sim.size)
+            orders.append(OpenOrder(sim.coin, exit_side, size, OrderKind.STOP_LOSS, stop, None, True, f"Price {'below' if sign > 0 else 'above'} {stop:.0f}", placed))
+            orders.append(OpenOrder(sim.coin, exit_side, size, OrderKind.TAKE_PROFIT, target, None, True, f"Price {'above' if sign > 0 else 'below'} {target:.0f}", placed))
+            if label == "BTC Short" and sim.coin == "BTC":
+                activation = sim.entry * 0.7
+                orders.append(OpenOrder(sim.coin, exit_side, size, OrderKind.TRAILING_STOP, None, activation * 1.1, True, f"Activation below {activation:.0f}, retracement 0.5%, best waiting", placed))
+        return orders
 
     def _to_position(self, sim: _SimPosition) -> Position:
         mark = self._prices[sim.coin]
@@ -100,23 +212,54 @@ class DemoFeed:
     def _seed_history(self) -> None:
         """A few plausible actions from the past day so the log is not empty on first load."""
         hour = 3_600_000
-        for wallet, (kind, coin, hours_ago) in zip(
+        for wallet, (kind, coin, hours_ago, style) in zip(
             self._tracker.wallets,
             [
-                (ActionKind.ADDED, "BTC", 2),
-                (ActionKind.FLIPPED, "BTC", 5),
-                (ActionKind.OPENED, "BTC", 9),
-                (ActionKind.DEPOSIT, None, 14),
-                (ActionKind.CLOSED, "ETH", 20),
-                (ActionKind.REDUCED, "HYPE", 1),
+                (ActionKind.ADDED, "BTC", 2, "taker"),
+                (ActionKind.FLIPPED, "BTC", 5, "twap"),
+                (ActionKind.OPENED, "BTC", 9, "maker"),
+                (ActionKind.DEPOSIT, None, 14, "taker"),
+                (ActionKind.CLOSED, "ETH", 20, "mixed"),
+                (ActionKind.REDUCED, "HYPE", 1, "taker"),
             ],
             strict=False,
         ):
             price = self._prices.get(coin or "", 1.0)
             size = SEED_TRADE_SIZE.get(coin or "", 0.0)
             usd = 1_500_000.0 if coin is None else size * price
-            action = Action(kind, now_ms() - hours_ago * hour, self._ref(), usd, coin, None if coin is None else size)
+            time_ms = now_ms() - hours_ago * hour
+            if coin is None:
+                action = Action(kind, time_ms, self._ref(), usd)
+            else:
+                action = self._trade_action(kind, time_ms, coin, size, style)
             self._tracker.apply_actions(wallet.address, [action])
+
+    def _trade_action(self, kind: ActionKind, time_ms: int, coin: str, size: float, style: str | None = None) -> Action:
+        style = style or self._rng.choices(list(EXECUTION_MIX), [m[0] for m in EXECUTION_MIX.values()])[0]
+        _, crossed_share, twap, (low, high) = EXECUTION_MIX[style]
+        usd = size * self._prices[coin]
+        return Action(
+            kind, time_ms, self._ref(), usd, coin, size,
+            crossed_usd=usd * crossed_share, twap=twap, fills=self._rng.randint(low, high),
+        )
+
+    def _apply_consensus_phase(self, phase: tuple[int, ...]) -> None:
+        """Move the three BTC wallets to the phase's stances so the UI sees every consensus state."""
+        for label, target in zip(BTC_WALLET_SIZE, phase, strict=True):
+            wallet = next(w for w in self._tracker.wallets if w.label == label)
+            book = self._books[wallet.address]
+            current = next((p for p in book if p.coin == "BTC"), None)
+            before = current.size if current else 0.0
+            if target * before > 0:
+                continue  # already on the right side
+            if current:
+                book.remove(current)
+            after = 0.0
+            if target:
+                price = self._prices["BTC"]
+                after = target * BTC_WALLET_SIZE[label]
+                book.append(_SimPosition("BTC", after, price * (1 - target * 0.03), 8))
+            self._record_trade(wallet.address, "BTC", before, after)
 
     def _random_event(self) -> None:
         wallet = self._rng.choice(self._tracker.wallets)
@@ -151,9 +294,7 @@ class DemoFeed:
         kind = classify_position_change(before, after)
         if kind is None:
             return
-        size = abs(after - before)
-        action = Action(kind, now_ms(), self._ref(), size * self._prices[coin], coin, size)
-        self._tracker.apply_actions(address, [action])
+        self._tracker.apply_actions(address, [self._trade_action(kind, now_ms(), coin, abs(after - before))])
 
     def _ref(self) -> str:
         return f"demo:{next(self._refs)}"

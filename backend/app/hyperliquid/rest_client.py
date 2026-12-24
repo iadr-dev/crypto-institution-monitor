@@ -1,6 +1,6 @@
 """Async client for Hyperliquid's public `POST /info` endpoint.
 
-Rate limits (per IP): 1200 weight / minute. clearinghouseState and allMids weigh 2; most other
+Rate limits (per IP): 1200 weight / minute. clearinghouseState and l2Book weigh 2; most other
 info requests weigh 20, and fill history adds weight per 20 items returned. The client spends
 from a local token bucket sized below that limit so we never trip a 429 under normal operation.
 """
@@ -66,14 +66,32 @@ class HyperliquidRestClient:
     async def clearinghouse_state(self, user: str) -> dict[str, Any]:
         return await self._info({"type": "clearinghouseState", "user": user}, WEIGHT_LIGHT)
 
-    async def all_mids(self) -> dict[str, str]:
-        return await self._info({"type": "allMids"}, WEIGHT_LIGHT)
+    async def meta_and_asset_ctxs(self) -> list[Any]:
+        return await self._info({"type": "metaAndAssetCtxs"}, WEIGHT_STANDARD)
+
+    async def frontend_open_orders(self, user: str) -> list[dict[str, Any]]:
+        return await self._info({"type": "frontendOpenOrders", "user": user}, WEIGHT_STANDARD)
+
+    async def portfolio(self, user: str) -> list[Any]:
+        return await self._info({"type": "portfolio", "user": user}, WEIGHT_STANDARD)
+
+    async def l2_book(self, coin: str) -> dict[str, Any]:
+        return await self._info({"type": "l2Book", "coin": coin}, WEIGHT_LIGHT)
 
     async def user_fills_by_time(self, user: str, start_ms: int) -> list[dict[str, Any]]:
-        fills = await self._info(
-            {"type": "userFillsByTime", "user": user, "startTime": start_ms, "aggregateByTime": True},
-            WEIGHT_STANDARD,
-        )
+        """Fills since `start_ms`, oldest first, at most 2000, partial fills aggregated."""
+        payload = {"type": "userFillsByTime", "user": user, "startTime": start_ms, "aggregateByTime": True}
+        fills = await self._info(payload, WEIGHT_STANDARD)
+        await self._budget.spend(len(fills) // 20)
+        return fills
+
+    async def recent_fills(self, user: str) -> list[dict[str, Any]]:
+        """The user's most recent fills (at most 2000), one row per fill.
+
+        Track-record stats use this rather than userFillsByTime: that endpoint returns the OLDEST
+        2000 fills of the window, which for an active wallet would describe weeks-old trading.
+        """
+        fills = await self._info({"type": "userFills", "user": user}, WEIGHT_STANDARD)
         # Fill history costs an extra 1 weight per 20 items returned; pay it after the fact.
         await self._budget.spend(len(fills) // 20)
         return fills

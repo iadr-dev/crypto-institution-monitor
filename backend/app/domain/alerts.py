@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from app.domain.models import AccountSnapshot, Action, ActionKind, Position, Wallet
+from app.domain.views import ActionView, PositionView
 
 
 class AlertKind(StrEnum):
@@ -22,6 +23,10 @@ class AlertKind(StrEnum):
     DECREASED = "decreased"
     LIQUIDATION_RISK = "liquidation_risk"
     TRANSFER = "transfer"
+
+
+# Alerts that describe a trade a reader might copy; the tracker enriches these with market context.
+POSITION_ALERTS = frozenset({AlertKind.OPENED, AlertKind.INCREASED, AlertKind.DECREASED, AlertKind.FLIPPED})
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +50,8 @@ class Alert:
     liq_distance_pct: float | None = None
     liquidation_price: float | None = None
     action: Action | None = None
+    position: PositionView | None = None  # live view of the position after the change (set by the tracker)
+    trade: ActionView | None = None  # the merged fills behind the change, when they have arrived
 
 
 class AlertEngine:

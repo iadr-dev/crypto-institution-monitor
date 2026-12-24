@@ -16,7 +16,7 @@ from html import escape
 
 from app.domain.alerts import Alert
 from app.domain.models import Wallet
-from app.services.tracker import Tracker
+from app.services.tracker import Tracker, now_ms
 from app.telegram.client import TelegramApiError, TelegramClient
 from app.telegram.formatting import EXPLORER_URL, alert_message, status_message
 from app.telegram.preferences import PreferencesStore
@@ -87,7 +87,7 @@ class TelegramBot:
     # --- alerts (Tracker sink; must be sync and non-blocking) -----------------------------
 
     def on_alert(self, alert: Alert) -> None:
-        text = alert_message(alert)
+        text = alert_message(alert, latency_ms=now_ms() - alert.time_ms)
         for chat_id in self._allowed:
             prefs = self._prefs.get(chat_id)
             if prefs.alerts_enabled and alert.wallet.address not in prefs.muted:
@@ -161,7 +161,7 @@ class TelegramBot:
     def cmd_btc(self, chat_id: int, _: str) -> str:
         dashboard = self._tracker.dashboard()
         btc = [w for w in dashboard.wallets if w.is_btc]
-        return status_message(dashboard, btc, "BTC wallets", self._dashboard_url)
+        return status_message(dashboard, btc, "BTC wallets", self._dashboard_url, dashboard.btc_consensus)
 
     def cmd_alerts(self, chat_id: int, argument: str) -> str:
         choice = argument.lower()
