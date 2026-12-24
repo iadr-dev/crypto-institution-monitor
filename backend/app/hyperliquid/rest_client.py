@@ -78,12 +78,20 @@ class HyperliquidRestClient:
     async def l2_book(self, coin: str) -> dict[str, Any]:
         return await self._info({"type": "l2Book", "coin": coin}, WEIGHT_LIGHT)
 
-    async def user_fills_by_time(self, user: str, start_ms: int, aggregate: bool = True) -> list[dict[str, Any]]:
-        """Fills since `start_ms`, oldest first, at most 2000. Win-rate stats pass `aggregate=False` to keep one row per fill."""
-        payload: dict[str, Any] = {"type": "userFillsByTime", "user": user, "startTime": start_ms}
-        if aggregate:
-            payload["aggregateByTime"] = True
+    async def user_fills_by_time(self, user: str, start_ms: int) -> list[dict[str, Any]]:
+        """Fills since `start_ms`, oldest first, at most 2000, partial fills aggregated."""
+        payload = {"type": "userFillsByTime", "user": user, "startTime": start_ms, "aggregateByTime": True}
         fills = await self._info(payload, WEIGHT_STANDARD)
+        await self._budget.spend(len(fills) // 20)
+        return fills
+
+    async def recent_fills(self, user: str) -> list[dict[str, Any]]:
+        """The user's most recent fills (at most 2000), one row per fill.
+
+        Track-record stats use this rather than userFillsByTime: that endpoint returns the OLDEST
+        2000 fills of the window, which for an active wallet would describe weeks-old trading.
+        """
+        fills = await self._info({"type": "userFills", "user": user}, WEIGHT_STANDARD)
         # Fill history costs an extra 1 weight per 20 items returned; pay it after the fact.
         await self._budget.spend(len(fills) // 20)
         return fills

@@ -250,3 +250,35 @@ def test_tracker_enriches_a_position_alert_with_live_context():
     dashboard = tracker.dashboard()
     assert dashboard.btc_consensus.stance is ConsensusStance.ALL_SHORT
     assert dashboard.wallets[0].primary.market.pays_funding is False
+
+
+def test_track_record_win_rate_uses_only_the_last_30_days():
+    """Stats come from the most recent fills; anything older than 30 days is ignored."""
+    import asyncio
+
+    from app.config import WALLETS
+    from app.domain.alerts import AlertEngine, AlertThresholds
+    from app.feeds.live import TRACK_WINDOW_MS, LiveFeed
+    from app.services.tracker import Tracker, now_ms
+
+    now = now_ms()
+
+    def closing_fill(oid: int, pnl: str, age_ms: int) -> dict:
+        return {"coin": "BTC", "px": "100", "sz": "1", "side": "A", "time": now - age_ms, "startPosition": "1",
+                "dir": "Close Long", "closedPnl": pnl, "oid": oid, "tid": oid, "crossed": True}
+
+    class FakeRest:
+        async def portfolio(self, user):
+            return []
+
+        async def recent_fills(self, user):
+            return [closing_fill(1, "50", 60_000), closing_fill(2, "-10", 120_000),
+                    closing_fill(3, "-999", TRACK_WINDOW_MS + 60_000)]  # older than the window
+
+    tracker = Tracker(WALLETS, AlertEngine(AlertThresholds(), started_ms=0))
+    feed = LiveFeed(tracker, FakeRest(), "wss://unused")
+    address = WALLETS[0].address
+    asyncio.run(feed._refresh_track_record(address))
+    record = next(w for w in tracker.dashboard().wallets if w.address == address).track_record
+    assert record.closed_trades_30d == 2
+    assert record.win_rate_30d_pct == 50.0

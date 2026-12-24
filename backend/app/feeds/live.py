@@ -182,7 +182,7 @@ class LiveFeed:
     async def _refresh_track_record(self, address: str) -> None:
         since = now_ms() - TRACK_WINDOW_MS
         portfolio = await self._rest.portfolio(address)
-        fills = await self._rest.user_fills_by_time(address, since, aggregate=False)
+        fills = [f for f in await self._rest.recent_fills(address) if int(f.get("time", 0)) >= since]
         self._tracker.apply_track_record(address, parse_track_record(portfolio, fills, now_ms()))
 
     async def _track_loop(self) -> None:
