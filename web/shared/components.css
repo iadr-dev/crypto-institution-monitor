@@ -361,6 +361,138 @@ dt[class*="tone-"],
   font-weight: 700;
 }
 
+/* --- smart money + leaderboard --------------------------------------------------------------- */
+
+.smart,
+.board {
+  min-width: 0;
+}
+.smart > .notice,
+.board > .notice {
+  margin: var(--s3);
+}
+.coin-rows,
+.traders,
+.trader-positions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+/* One column on a phone, side by side where there is room; the 1px shadows draw the dividers. */
+.coin-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 1px;
+  overflow: hidden;
+}
+.coin-row {
+  min-width: 0;
+  padding: var(--s2) var(--s4);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.trader + .trader {
+  border-top: 1px solid var(--line);
+}
+.coin-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+}
+.coin-head .chip {
+  color: var(--tone);
+}
+.coin-net {
+  margin-left: auto;
+  color: var(--tone);
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
+.split-bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  margin: 5px 0 3px;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.split-long {
+  background: var(--long);
+}
+.split-short {
+  background: var(--short);
+}
+.coin-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--s3);
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+.smart-note,
+.board-about {
+  padding: var(--s2) var(--s4);
+}
+.board-about {
+  border-bottom: 1px solid var(--line);
+}
+.more-button {
+  display: block;
+  width: 100%;
+  min-height: 34px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--fs-md);
+  font-weight: 700;
+  cursor: pointer;
+}
+.trader {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+}
+.trader-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  min-width: 0;
+}
+.trader-rank {
+  color: var(--text-dim);
+}
+.trader-name {
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.trader-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s2);
+}
+.trader-stats dt {
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+}
+.trader-stats dd {
+  font-size: var(--fs-md);
+  overflow-wrap: anywhere;
+}
+.trader-positions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s2);
+  padding: 2px 0;
+  font-size: var(--fs-md);
+}
+.trader-positions li > :last-child {
+  margin-left: auto;
+}
+
 /* --- wallet tile ----------------------------------------------------------------------------- */
 
 .tiles {
@@ -409,6 +541,13 @@ dt[class*="tone-"],
 }
 .tile-button:focus-visible {
   border-radius: var(--radius);
+}
+.tile-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  min-width: 0;
 }
 .tile-head,
 .tile-pos,

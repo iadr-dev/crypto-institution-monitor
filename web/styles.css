@@ -61,8 +61,24 @@ body {
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-areas:
+    "consensus stats"
+    "smart smart";
   gap: var(--s3);
   margin-bottom: var(--s3);
+}
+#consensus {
+  grid-area: consensus;
+}
+#consensus > .consensus {
+  height: 100%;
+}
+.stats {
+  grid-area: stats;
+}
+#smart {
+  grid-area: smart;
+  min-width: 0;
 }
 .stats {
   display: grid;
@@ -163,6 +179,10 @@ body {
 @media (max-width: 1199px) {
   .hero {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "consensus"
+      "stats"
+      "smart";
   }
 }
 
@@ -193,6 +213,13 @@ body {
   }
   .controls .segmented:first-child button {
     flex: 1;
+  }
+  .detail-tabs {
+    align-self: stretch;
+  }
+  .detail-tabs button {
+    flex: 1 1 auto;
+    padding: 0 var(--s2);
   }
   .feed-status {
     margin-left: auto;

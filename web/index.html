@@ -45,6 +45,7 @@
 
     <section class="hero">
       <div id="consensus"></div>
+      <div id="smart"></div>
       <dl class="stats">
         <div class="stat">
           <dt data-i18n="stat.notional">Tracked notional</dt>
@@ -70,14 +71,16 @@
         <ul id="tiles" class="tiles"></ul>
       </section>
 
-      <section id="detail-pane" class="detail-pane" aria-label="Selected whale" data-i18n-aria-label="detail.label">
+      <section id="detail-pane" class="detail-pane" aria-label="Detail panel" data-i18n-aria-label="detail.label">
         <fieldset class="segmented detail-tabs">
-          <legend class="sr-only" data-i18n="detail.tabs">Whale detail view</legend>
+          <legend class="sr-only" data-i18n="detail.tabs">Panel view</legend>
           <button type="button" data-detail-tab="overview" aria-pressed="true" aria-controls="detail" data-i18n="detail.tabOverview">Overview</button>
           <button type="button" data-detail-tab="calc" aria-pressed="false" aria-controls="calc-mount" data-i18n="detail.tabCalc">Size calculator</button>
+          <button type="button" data-detail-tab="board" aria-pressed="false" aria-controls="board" data-i18n="detail.tabBoard">Leaderboard</button>
         </fieldset>
         <div id="detail" class="card detail-card"></div>
         <div id="calc-mount" hidden></div>
+        <div id="board" hidden></div>
       </section>
 
       <section class="log-pane card" aria-labelledby="log-title">
