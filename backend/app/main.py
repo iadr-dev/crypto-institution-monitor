@@ -25,6 +25,7 @@ from app.domain.alerts import AlertEngine
 from app.feeds.demo import DemoFeed
 from app.feeds.live import LiveFeed
 from app.hyperliquid.rest_client import HyperliquidRestClient
+from app.hyperliquid.stats_client import HyperliquidStatsClient
 from app.services.tracker import Tracker, now_ms
 from app.telegram.bot import TelegramBot
 from app.telegram.client import TelegramClient
@@ -70,9 +71,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             services["demo-feed"] = DemoFeed(tracker).run
         else:
             rest = HyperliquidRestClient(settings.hl_api_url, settings.rest_weight_budget_per_min)
-            closers.append(rest.aclose)
+            stats = HyperliquidStatsClient(settings.hl_stats_url)
+            closers += [rest.aclose, stats.aclose]
             feed = LiveFeed(
-                tracker, rest, settings.hl_ws_url, settings.reconcile_interval_s, settings.fallback_poll_interval_s
+                tracker,
+                rest,
+                settings.hl_ws_url,
+                settings.reconcile_interval_s,
+                settings.fallback_poll_interval_s,
+                stats=stats,
+                cohort_size=settings.smart_money_cohort_size,
             )
             services["live-feed"] = feed.run
 

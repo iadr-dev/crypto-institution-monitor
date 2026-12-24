@@ -46,6 +46,7 @@
 
       <section id="view-wallets" class="view" aria-labelledby="tab-wallets">
         <div id="consensus"></div>
+        <div id="smart"></div>
         <ul id="tiles" class="tiles"></ul>
       </section>
 
@@ -58,6 +59,8 @@
           <ol id="action-log" class="log"></ol>
         </div>
       </section>
+
+      <section id="view-board" class="view" aria-labelledby="tab-board" hidden></section>
 
       <section id="view-calc" class="view" aria-labelledby="tab-calc" hidden></section>
 
@@ -75,6 +78,10 @@
       <button type="button" id="tab-activity" data-view="activity">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4" /></svg>
         <span data-i18n="tab.activity">Activity</span> <span id="activity-badge" class="badge" hidden></span>
+      </button>
+      <button type="button" id="tab-board" data-view="board">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21v-8M12 21V3M19 21V9" /></svg>
+        <span data-i18n="tab.board">Leaderboard</span>
       </button>
       <button type="button" id="tab-calc" data-view="calc">
         <svg viewBox="0 0 24 24" aria-hidden="true">

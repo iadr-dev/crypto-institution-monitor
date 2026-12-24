@@ -30,6 +30,7 @@ from app.domain.models import (
     Position,
     TrackRecord,
 )
+from app.domain.smart_money import LeaderboardRow
 from app.domain.track import win_rate_pct
 
 log = logging.getLogger(__name__)
@@ -305,3 +306,47 @@ def parse_many[T](items: Iterable[Json], parse: Callable[[Json], T | None]) -> l
         if value is not None:
             parsed.append(value)
     return parsed
+
+
+# --- stats-data downloads ----------------------------------------------------------------------
+# These are tens of megabytes. An object hook shrinks each entry as soon as it is read, so the whole
+# JSON tree never exists in memory at once, and (running Python per object) lets other threads run
+# while the parse is in a worker thread.
+
+
+def _leaderboard_row(raw: Json) -> Json | LeaderboardRow:
+    if "ethAddress" not in raw:
+        return raw
+    windows = dict(raw.get("windowPerformances", ()))
+    month, all_time = windows.get("month", {}), windows.get("allTime", {})
+    return LeaderboardRow(
+        address=str(raw["ethAddress"]).lower(),
+        display_name=raw.get("displayName") or None,
+        account_value=_float(raw.get("accountValue")),
+        month_pnl=_float(month.get("pnl")),
+        month_roi=_float(month.get("roi")),
+        month_volume=_float(month.get("vlm")),
+        all_time_pnl=_float(all_time.get("pnl")),
+    )
+
+
+def parse_leaderboard(payload: bytes) -> list[LeaderboardRow]:
+    rows = json.loads(payload, object_hook=_leaderboard_row)["leaderboardRows"]
+    if not rows:
+        raise ValueError("leaderboard has no rows")
+    return rows
+
+
+def _vault_address(raw: Json) -> Json | str:
+    """Collapses `{summary: {vaultAddress, ...}, apr, pnls}` to the address, innermost object first."""
+    if "vaultAddress" in raw:
+        return str(raw["vaultAddress"]).lower()
+    return raw.get("summary", raw)
+
+
+def parse_vault_addresses(payload: bytes) -> frozenset[str]:
+    """Raises rather than return nothing: without the list, vaults would pass for traders."""
+    addresses = frozenset(json.loads(payload, object_hook=_vault_address))
+    if not addresses:
+        raise ValueError("vault list is empty")
+    return addresses

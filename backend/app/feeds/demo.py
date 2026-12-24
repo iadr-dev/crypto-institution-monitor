@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from app.domain.actions import DAY_MS, classify_position_change
 from app.domain.history import CANDLE_INTERVAL_MS
+from app.feeds.demo_smart import DemoSmartMoney
 from app.domain.models import (
     AccountSnapshot,
     Action,
@@ -61,6 +62,7 @@ MARKET_EVERY_TICKS = 30
 BOOK_EVERY_TICKS = 5
 TRACK_EVERY_TICKS = 60
 PHASE_EVERY_TICKS = 30
+COHORT_EVERY_TICKS = 10
 BTC_SHORT, BTC_FLIP, BTC_BOTTOM = "BTC Short", "BTC Flip", "BTC Bottom"
 BTC_WALLET_SIZE = {BTC_SHORT: 450.0, BTC_FLIP: 310.0, BTC_BOTTOM: 520.0}
 # BTC wallet stances over time (short, flip, bottom): cycles through every consensus state.
@@ -116,11 +118,13 @@ class DemoFeed:
         self._books = {w.address: [_SimPosition(**vars(p)) for p in _SEED.get(w.label, [])] for w in tracker.wallets}
         self._refs = itertools.count(1)
         self._started_ms = now_ms()
+        self._smart = DemoSmartMoney(tracker.wallets, self._rng)
 
     async def run(self) -> None:
         log.info("DEMO MODE: serving simulated data, no Hyperliquid API calls are made")
         self._tracker.set_feed_status("demo", connected=True)
         self._seed_history()
+        self._tracker.apply_leaderboard(self._smart.selection(now_ms()))
         next_event = self._rng.randint(*EVENT_EVERY_TICKS)
         for tick in itertools.count():
             self._walk_prices()
@@ -139,6 +143,8 @@ class DemoFeed:
                 self._publish_books()
             if tick % TRACK_EVERY_TICKS == 0:
                 self._publish_tracks()
+            if tick % COHORT_EVERY_TICKS == 0:
+                self._publish_cohort()
             await asyncio.sleep(TICK_S)
 
     def _walk_prices(self) -> None:
@@ -191,6 +197,10 @@ class DemoFeed:
             self._tracker.apply_track_record(
                 wallet.address, TrackRecord(pnl_7d, pnl_30d, pnl_all, volume, win_rate, closed, now_ms())
             )
+
+    def _publish_cohort(self) -> None:
+        for address, account in self._smart.accounts(self._prices, now_ms()).items():
+            self._tracker.apply_cohort_account(address, account)
 
     def _order_book(self, coin: str) -> OrderBook:
         mid = self._prices[coin]

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.domain.alerts import AlertThresholds
@@ -29,9 +29,11 @@ class Settings(BaseSettings):
     demo_mode: bool = False
     hl_api_url: str = "https://api.hyperliquid.xyz"
     hl_ws_url: str = "wss://api.hyperliquid.xyz/ws"
+    hl_stats_url: str = "https://stats-data.hyperliquid.xyz"  # leaderboard and vault list
     reconcile_interval_s: float = 60.0
     fallback_poll_interval_s: float = 10.0
     rest_weight_budget_per_min: float = 800.0
+    smart_money_cohort_size: int = Field(30, ge=1, le=100)  # each member costs 2 weight / min
 
     # Telegram (bot is disabled when the token is empty)
     telegram_bot_token: SecretStr = SecretStr("")

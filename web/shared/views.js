@@ -101,6 +101,24 @@ export function chaseChip(movePct) {
   return h("span", { class: `chip ${toneClass(c.tone)}`, title: c.hint }, c.arrow ? `${c.arrow} ` : "", c.label);
 }
 
+/** Top 1% of the leaderboard is good, bottom 10% bad. */
+function rankTone(percentile) {
+  const v = num(percentile);
+  if (v == null) return "neutral";
+  if (v >= 99) return "good";
+  return v <= 10 ? "bad" : "neutral";
+}
+
+function rankBadge(board) {
+  if (num(board?.rank_pnl_30d) == null) return null;
+  return h(
+    "span",
+    { class: `chip num ${toneClass(rankTone(board.percentile))}`, title: t("rank.title") },
+    t("rank.badge", { n: count(board.rank_pnl_30d) }),
+    h("span", { class: "sr-only" }, ` ${t("rank.title")}`),
+  );
+}
+
 export function notice(text, kind = "info") {
   return h(
     "p",
@@ -201,7 +219,12 @@ export function walletTile(wallet, { selected, onSelect, controls }) {
     h(
       "span",
       { class: "tile-head" },
-      h("span", { class: "tile-name" }, walletName(wallet), wallet.is_btc ? [" ", btcBadge()] : null),
+      h(
+        "span",
+        { class: "tile-title" },
+        h("span", { class: "tile-name" }, walletName(wallet), wallet.is_btc ? [" ", btcBadge()] : null),
+        rankBadge(wallet.leaderboard),
+      ),
       sidePill(wallet.side),
     ),
     p
@@ -452,6 +475,21 @@ function trackSection(tr) {
   );
 }
 
+function rankSection(board) {
+  if (!board) return section("sec.rank", h("p", { class: "dim" }, t("rank.none")));
+  return section(
+    "sec.rank",
+    h(
+      "dl",
+      { class: "kvs" },
+      kv(t("f.rank"), t("f.rankValue", { rank: count(board.rank_pnl_30d), of: count(board.of) })),
+      kv(t("f.percentile"), percent(board.percentile, { digits: 2 })),
+      kv(t("f.pnl30d"), usd(board.pnl_30d_usd, { signed: true }), `num ${pnlClass(board.pnl_30d_usd)}`),
+      kv(t("f.roi30d"), percent(board.roi_30d_pct, { signed: true }), `num ${pnlClass(board.roi_30d_pct)}`),
+    ),
+  );
+}
+
 function othersSection(positions) {
   if (!positions.length) return null;
   return section(
@@ -519,6 +557,7 @@ export function walletDetail(wallet, { id, onSize } = {}) {
           ordersSection(p),
           slippageSection(p.slippage),
           trackSection(wallet.track_record),
+          rankSection(wallet.leaderboard),
           othersSection(list(wallet.positions).slice(1)),
         ),
         onSize
@@ -534,7 +573,7 @@ export function walletDetail(wallet, { id, onSize } = {}) {
             )
           : null,
       ]
-    : [h("div", { class: "detail-grid" }, trackSection(wallet.track_record))];
+    : [h("div", { class: "detail-grid" }, trackSection(wallet.track_record), rankSection(wallet.leaderboard))];
   return h("article", { class: `detail${wallet.is_btc ? " is-btc" : ""}`, id }, head, body);
 }
 

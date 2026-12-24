@@ -3,12 +3,13 @@ import { createCalculator } from "../shared/calculator.js";
 import { agoElement, h, renderInto } from "../shared/dom.js";
 import { startAgoTicker } from "../shared/format.js";
 import { getLang, modeLabel, onLangChange, setLang, t, translateStatic } from "../shared/i18n.js";
+import { leaderboardList, smartMoneyCard } from "../shared/smart.js";
 import { consensusCard, logItem, notice, skeletonTiles, walletDetail, walletTile } from "../shared/views.js";
 
 const FILTER_KEY = "whale-monitor.filter";
 const SEEN_KEY = "whale-monitor.seen-action";
 const SELECTED_KEY = "whale-monitor.selected";
-const VIEWS = new Set(["wallets", "activity", "calc"]);
+const VIEWS = new Set(["wallets", "activity", "board", "calc"]);
 
 const state = {
   dashboard: null,
@@ -27,6 +28,20 @@ const detailId = (address) => `detail-${String(address).replaceAll(/[^\w-]/g, ""
 
 const calculator = createCalculator({ withPicker: true, onPick: (address) => pick(address) });
 $("view-calc").append(calculator.element);
+
+const expanded = new Set(); // "more" toggles opened in the smart-money card and leaderboard
+const toggles = { open: expanded, onToggle: toggleMore };
+
+function toggleMore(key) {
+  if (!expanded.delete(key)) expanded.add(key);
+  render();
+}
+
+function renderSmartMoney() {
+  const smart = state.dashboard?.smart_money ?? null;
+  renderInto($("smart"), smartMoneyCard(smart, toggles));
+  renderInto($("view-board"), leaderboardList(smart, toggles));
+}
 
 function pick(address) {
   state.selected = address;
@@ -60,6 +75,7 @@ function render() {
   translateStatic();
   renderChrome();
   renderBanner();
+  renderSmartMoney();
   if (!state.dashboard) {
     renderInto($("tiles"), skeletonTiles());
     calculator.update([], null);

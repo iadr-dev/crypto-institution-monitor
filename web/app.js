@@ -3,12 +3,13 @@ import { createCalculator } from "./shared/calculator.js";
 import { agoElement, h, renderInto } from "./shared/dom.js";
 import { NA, percent, pnlClass, riskClass, startAgoTicker, usd } from "./shared/format.js";
 import { getLang, modeLabel, onLangChange, setLang, t, translateStatic, walletName } from "./shared/i18n.js";
+import { leaderboardList, smartMoneyCard } from "./shared/smart.js";
 import { consensusCard, logItem, notice, skeletonTiles, walletDetail, walletTile } from "./shared/views.js";
 
 const FILTER_KEY = "whale-monitor.filter";
 const SELECTED_KEY = "whale-monitor.selected";
 const DETAIL_TAB_KEY = "whale-monitor.detail-tab";
-const DETAIL_TABS = new Set(["overview", "calc"]);
+const DETAIL_TABS = new Set(["overview", "calc", "board"]);
 
 const state = {
   dashboard: null,
@@ -26,7 +27,22 @@ const byFilter = (items) => (state.filter === "btc" ? items.filter((i) => i.is_b
 const calculator = createCalculator({ withPicker: false });
 $("calc-mount").append(calculator.element);
 
+const expanded = new Set(); // "more" toggles opened in the smart-money card and leaderboard
+const toggles = { open: expanded, onToggle: toggleMore };
+
+function toggleMore(key) {
+  if (!expanded.delete(key)) expanded.add(key);
+  render();
+}
+
+function renderSmartMoney() {
+  const smart = state.dashboard?.smart_money ?? null;
+  renderInto($("smart"), smartMoneyCard(smart, toggles));
+  renderInto($("board"), leaderboardList(smart, toggles));
+}
+
 function select(address) {
+  if (state.detailTab === "board") showDetailTab("overview"); // picking a whale means: show me that whale
   state.selected = address;
   localStorage.setItem(SELECTED_KEY, address);
   render();
@@ -47,6 +63,7 @@ function renderDetailTabs() {
   });
   $("detail").hidden = state.detailTab !== "overview";
   $("calc-mount").hidden = state.detailTab !== "calc";
+  $("board").hidden = state.detailTab !== "board";
 }
 
 document.querySelectorAll("[data-detail-tab]").forEach((button) => {
@@ -111,6 +128,8 @@ function render() {
   renderLangButtons();
   renderStatus();
   renderBanner();
+  renderSmartMoney();
+  renderDetailTabs();
   if (!state.dashboard) {
     calculator.update([], null);
     $("wallet-count").textContent = t("app.walletCount", { n: NA });
@@ -142,7 +161,6 @@ function render() {
   );
   renderInto($("detail"), current ? walletDetail(current, { onSize: sizeTrade }) : notice(t("detail.pick")));
   calculator.update(wallets, current?.address ?? null);
-  renderDetailTabs();
 
   renderInto($("action-log"), actions.length ? actions.map((a) => logItem(a, state.dashboard.wallets)) : h("li", {}, notice(t("log.none"))));
   $("log-count").textContent = t("log.count", { n: actions.length });

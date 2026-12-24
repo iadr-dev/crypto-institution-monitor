@@ -33,6 +33,13 @@ from app.domain.models import (
 )
 from app.domain.risk import liquidation_distance_pct, risk_level
 from app.domain.slippage import copy_slippage
+from app.domain.smart_money import (
+    CohortPosition,
+    CoinPositioning,
+    LeaderboardRank,
+    LeaderboardSelection,
+    coin_positioning,
+)
 
 _TRANSFERS = frozenset({ActionKind.DEPOSIT, ActionKind.WITHDRAWAL})
 SLIPPAGE_DECIMALS = 2
@@ -125,6 +132,7 @@ class WalletView:
     last_action: ActionView | None
     updated_at_ms: int | None
     track_record: TrackRecord | None
+    leaderboard: LeaderboardRank | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,12 +153,35 @@ class BtcConsensus:
 
 
 @dataclass(frozen=True, slots=True)
+class CohortWalletView:
+    address: str
+    display_name: str | None
+    rank_roi_30d: int
+    roi_30d_pct: float
+    pnl_30d_usd: float
+    pnl_all_time_usd: float
+    account_value_usd: float
+    positions: list[CohortPosition]  # largest first
+    updated_at_ms: int | None  # None until this wallet's positions have been read once
+
+
+@dataclass(frozen=True, slots=True)
+class SmartMoneyView:
+    updated_at_ms: int  # when the leaderboard was fetched
+    cohort_size: int
+    candidates: int
+    coins: list[CoinPositioning]
+    wallets: list[CohortWalletView]
+
+
+@dataclass(frozen=True, slots=True)
 class DashboardView:
     generated_at_ms: int
     feed: FeedStatus
     wallets: list[WalletView]
     actions: list[ActionView]
     btc_consensus: BtcConsensus
+    smart_money: SmartMoneyView | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,6 +196,7 @@ class ViewContext:
     tracks: Mapping[str, TrackRecord] = field(default_factory=dict)  # by wallet address
     candles: Mapping[str, Sequence[Candle]] = field(default_factory=dict)  # by coin, oldest first
     now_ms: int = 0
+    ranks: Mapping[str, LeaderboardRank] = field(default_factory=dict)  # by lowercase wallet address
 
 
 def mark_price_for(position: Position, ctx: ViewContext) -> float:
@@ -291,6 +323,48 @@ def build_wallet_view(
         last_action=build_action_view(wallet, recent_actions[0]) if recent_actions else None,
         updated_at_ms=account.time_ms if account else None,
         track_record=ctx.tracks.get(wallet.address),
+        leaderboard=ctx.ranks.get(wallet.address.lower()),
+    )
+
+
+def build_cohort_position(position: Position, ctx: ViewContext) -> CohortPosition:
+    mark = mark_price_for(position, ctx)
+    return CohortPosition(
+        coin=position.coin,
+        side=position.side,
+        notional_usd=abs(position.size) * mark,
+        liq_distance_pct=liquidation_distance_pct(position.side, mark, position.liquidation_price),
+    )
+
+
+def build_smart_money_view(
+    selection: LeaderboardSelection, accounts: Mapping[str, AccountSnapshot], ctx: ViewContext
+) -> SmartMoneyView:
+    """`accounts`: the latest positions of each cohort wallet read so far, by address."""
+    wallets = []
+    for trader in selection.cohort:
+        account = accounts.get(trader.address)
+        positions = [build_cohort_position(p, ctx) for p in (account.positions.values() if account else ())]
+        positions.sort(key=lambda p: p.notional_usd, reverse=True)
+        wallets.append(
+            CohortWalletView(
+                address=trader.address,
+                display_name=trader.display_name,
+                rank_roi_30d=trader.rank_roi_30d,
+                roi_30d_pct=trader.roi_30d_pct,
+                pnl_30d_usd=trader.pnl_30d_usd,
+                pnl_all_time_usd=trader.pnl_all_time_usd,
+                account_value_usd=trader.account_value_usd,
+                positions=positions,
+                updated_at_ms=account.time_ms if account else None,
+            )
+        )
+    return SmartMoneyView(
+        updated_at_ms=selection.updated_at_ms,
+        cohort_size=len(wallets),
+        candidates=selection.candidates,
+        coins=coin_positioning(p for wallet in wallets for p in wallet.positions),
+        wallets=wallets,
     )
 
 

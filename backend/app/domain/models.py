@@ -57,6 +57,14 @@ class ExecutionStyle(StrEnum):
     MIXED = "mixed"
 
 
+class PositioningStance(StrEnum):
+    """Which way the smart-money cohort leans on a coin, by notional."""
+
+    LONG = "long"
+    SHORT = "short"
+    MIXED = "mixed"
+
+
 class ConsensusStance(StrEnum):
     ALL_LONG = "all_long"
     ALL_SHORT = "all_short"
