@@ -21,6 +21,7 @@ from app.domain.models import (
     Action,
     ActionKind,
     BookLevel,
+    Candle,
     MarketContext,
     OpenOrder,
     OrderBook,
@@ -127,6 +128,15 @@ def parse_market_contexts(raw: Sequence[Any]) -> dict[str, MarketContext]:
 def parse_order_book(raw: Json) -> OrderBook:
     bids, asks = (tuple(BookLevel(_float(lv["px"]), _float(lv["sz"])) for lv in side) for side in raw["levels"])
     return OrderBook(coin=raw["coin"], bids=bids, asks=asks, time_ms=int(raw.get("time") or 0))
+
+
+def parse_candle(raw: Json) -> Candle:
+    return Candle(close_ms=int(raw["T"]), close=_float(raw.get("c")))
+
+
+def parse_candles(raw: Iterable[Json]) -> list[Candle]:
+    """`candleSnapshot` rows, oldest first."""
+    return sorted(parse_many(raw, parse_candle), key=lambda c: c.close_ms)
 
 
 # --- open orders ------------------------------------------------------------------------------

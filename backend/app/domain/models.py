@@ -64,6 +64,12 @@ class ConsensusStance(StrEnum):
     ALL_FLAT = "all_flat"
 
 
+class DistanceTrend(StrEnum):
+    SAFER = "safer"
+    RISKIER = "riskier"
+    FLAT = "flat"
+
+
 @dataclass(frozen=True, slots=True)
 class Wallet:
     label: str
@@ -151,6 +157,12 @@ class TrackRecord:
     win_rate_30d_pct: float | None
     closed_trades_30d: int
     updated_at_ms: int
+
+
+@dataclass(frozen=True, slots=True)
+class Candle:
+    close_ms: int  # last millisecond the candle covers; in the future while it is still forming
+    close: float  # last trade price (not the mark price)
 
 
 @dataclass(frozen=True, slots=True)

@@ -4,12 +4,14 @@ Weight budget (rest_client WeightBudget 800/min, exchange limit 1200/min per IP,
   * reconcile positions every 60 s (clearinghouseState, weight 2 each)         ~12/min
   * market context every 30 s (metaAndAssetCtxs, weight 20)                    ~40/min
   * order books every 15 s for held coins (l2Book, weight 2, ~4 coins)         ~32/min
+  * 24h candles every 5 min for held coins (candleSnapshot, weight 20 + 1
+    per 60 candles, one fetch per coin however many wallets hold it, ~4 coins) ~16/min
   * track record, one wallet every 2.5 min (portfolio 20 + fills 20 + 1 per
     20 fills, up to 2000 fills)                                               ~16-56/min
-  => websocket healthy: ~100-140 weight/min
+  => websocket healthy: ~115-155 weight/min
   * websocket down: positions every 10 s (+60), fills + ledger + open orders every 60 s
     (6 x (20+20+20) = +360 incl. fill paging), marks arrive with the 30 s market refresh
-  => worst case ~500-560 weight/min, still under the 800 budget, leaving headroom for restarts.
+  => worst case ~515-575 weight/min, still under the 800 budget, leaving headroom for restarts.
 Exit orders and marks ride the websocket (openOrders per wallet, fastAssetCtxs): no REST weight.
 """
 
@@ -24,7 +26,9 @@ from functools import partial
 from typing import Any
 
 from app.domain.actions import DAY_MS
+from app.domain.history import CANDLE_INTERVAL
 from app.hyperliquid.parsing import (
+    parse_candles,
     parse_clearinghouse_state,
     parse_fast_asset_ctxs,
     parse_fill,
@@ -46,6 +50,7 @@ WS_HEALTHY_WITHIN_S = 20.0
 HISTORY_POLL_INTERVAL_S = 60.0
 MARKET_INTERVAL_S = 30.0
 BOOK_INTERVAL_S = 15.0
+CANDLE_REFRESH_S = 5 * 60.0
 TRACK_INTERVAL_S = 15 * 60.0  # full refresh cycle; wallets are spread evenly across it
 TRACK_WARMUP_GAP_S = 5.0  # gap between wallets on the first pass, so the dashboard fills quickly but never bursts
 TRACK_WINDOW_MS = 30 * DAY_MS
@@ -76,6 +81,7 @@ class LiveFeed:
             group.create_task(self._poll_loop())
             group.create_task(self._every(MARKET_INTERVAL_S, self._refresh_market, "market context", run_first=False))
             group.create_task(self._every(BOOK_INTERVAL_S, self._refresh_books, "order books"))
+            group.create_task(self._every(CANDLE_REFRESH_S, self._refresh_candles, "candles"))
             group.create_task(self._track_loop())
 
     # --- websocket ----------------------------------------------------------------------------
@@ -178,6 +184,12 @@ class LiveFeed:
     async def _refresh_books(self) -> None:
         for coin in sorted(self._tracker.watched_coins):
             self._tracker.apply_book(parse_order_book(await self._rest.l2_book(coin)))
+
+    async def _refresh_candles(self) -> None:
+        end = now_ms()
+        for coin in sorted(self._tracker.watched_coins):
+            raw = await self._rest.candle_snapshot(coin, CANDLE_INTERVAL, end - DAY_MS, end)
+            self._tracker.apply_candles(coin, parse_candles(raw))
 
     async def _refresh_track_record(self, address: str) -> None:
         since = now_ms() - TRACK_WINDOW_MS

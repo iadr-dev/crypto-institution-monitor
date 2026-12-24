@@ -1,12 +1,16 @@
-// EN / Traditional Chinese (Taiwan) messages and the current language, shared by both UIs.
+// EN / Traditional Chinese (Taiwan) / Simplified Chinese messages and the current language, shared by both UIs.
 // To add a string: add the same key to `en` and `zhTW`, then call t("key") in code, or put
 // data-i18n="key" (text) / data-i18n-aria-label="key" (aria-label) on static markup.
 // API enum values never reach the screen: the *Label helpers map them onto fixed keys.
+// Wallet display names are `wallet.<lowercase address>` keys (addresses don't change, labels can);
+// a wallet without one shows its API label. To name a wallet, add one line to each table.
 
 const LANG_KEY = "whale-monitor.lang";
-export const LANGS = ["en", "zh-TW"];
+export const LANGS = ["en", "zh-TW", "zh-CN"];
 
 const en = {
+  "wallet.0x020ca66c30bec2c4fe3861a94e4db4a498a35872": "Maji",
+
   "app.title": "Hyperliquid Whale Monitor",
   "app.name": "Whale Monitor",
   "app.walletCount": "Hyperliquid · {n} wallets",
@@ -54,6 +58,10 @@ const en = {
   "pos.lev": "{n}x",
   "pos.others": "Also holds {list}",
   "pos.explorer": "Open in explorer",
+  "spark.label": "{name} liquidation distance, 24h: {from} → {to}, {trend}",
+  "trend.safer": "safer",
+  "trend.riskier": "riskier",
+  "trend.flat": "flat",
 
   "side.Long": "Long",
   "side.Short": "Short",
@@ -191,6 +199,8 @@ const en = {
 };
 
 const zhTW = {
+  "wallet.0x020ca66c30bec2c4fe3861a94e4db4a498a35872": "麻吉大哥",
+
   "app.title": "Hyperliquid 巨鯨監控",
   "app.name": "巨鯨監控",
   "app.walletCount": "Hyperliquid · {n} 個錢包",
@@ -237,6 +247,10 @@ const zhTW = {
   "pos.lev": "{n} 倍",
   "pos.others": "另持有 {list}",
   "pos.explorer": "在瀏覽器中查看",
+  "spark.label": "{name}：24 小時距強平 {from} → {to}，{trend}",
+  "trend.safer": "趨於安全",
+  "trend.riskier": "風險升高",
+  "trend.flat": "大致持平",
 
   "side.Long": "多單",
   "side.Short": "空單",
@@ -373,13 +387,209 @@ const zhTW = {
   "ago.d": "{n} 天前",
 };
 
-const MESSAGES = { en, "zh-TW": zhTW };
-const LOCALE = { en: "en-US", "zh-TW": "zh-TW" };
+const zhCN = {
+  "wallet.0x020ca66c30bec2c4fe3861a94e4db4a498a35872": "麻吉大哥",
 
-/** zh-TW for zh-TW, zh-HK and any Traditional-script Chinese; English otherwise. */
+  "app.title": "Hyperliquid 巨鲸监控",
+  "app.name": "巨鲸监控",
+  "app.walletCount": "Hyperliquid · {n} 个钱包",
+  "app.openMobile": "用手机访问？打开手机版应用 →",
+  "app.disclaimer": "仅供监控用途。数据来自 Hyperliquid 公开 API，可能延迟或不完整。本站内容不构成任何投资建议。",
+  "lang.legend": "语言",
+  "filter.legend": "筛选钱包",
+  "filter.all": "全部钱包",
+  "filter.btc": "₿ BTC",
+  "status.connecting": "连接中…",
+  "status.live": "实时",
+  "status.polling": "轮询中",
+  "status.offline": "离线",
+  "status.degraded": "连接不稳定",
+  "mode.live": "实盘",
+  "mode.demo": "演示",
+  "state.offline": "连接中断，显示的是{ago}的数据，正在重试。",
+  "state.unreachable": "暂时无法连接服务器，正在重试…",
+
+  "stat.notional": "跟踪名义价值总额",
+  "stat.pnl": "未实现盈亏合计",
+  "stat.closest": "最接近强平",
+
+  "consensus.title": "BTC 共识",
+  "consensus.long": "多单",
+  "consensus.short": "空单",
+  "consensus.flat": "空仓",
+  "consensus.net": "BTC 净仓位",
+  "consensus.none": "无",
+  "stance.all_long": "一致做多",
+  "stance.all_short": "一致做空",
+  "stance.split": "多空分歧",
+  "stance.all_flat": "全部空仓",
+  "stance.unknown": "暂未加载",
+
+  "wallets.title": "巨鲸",
+  "wallets.sorted": "按距强平由近到远排序",
+  "wallets.loading": "加载钱包数据中…",
+  "wallets.none": "没有符合筛选条件的钱包。",
+  "pos.none": "暂无持仓",
+  "pos.entry": "开仓价 {price}",
+  "pos.liq": "强平 {price}",
+  "pos.toLiq": "距强平",
+  "pos.lev": "{n} 倍",
+  "pos.others": "另持有 {list}",
+  "pos.explorer": "在区块浏览器中查看",
+  "spark.label": "{name}：24 小时距强平 {from} → {to}，{trend}",
+  "trend.safer": "趋于安全",
+  "trend.riskier": "风险升高",
+  "trend.flat": "大致持平",
+
+  "side.Long": "多单",
+  "side.Short": "空单",
+  "side.Flat": "空仓",
+  "risk.critical": "极危险",
+  "risk.high": "高",
+  "risk.medium": "中",
+  "risk.low": "低",
+  "risk.none": "无强平价",
+
+  "chase.worse": "追价 {pct}",
+  "chase.better": "更优 {pct}",
+  "chase.even": "接近开仓价",
+  "chase.worseHint": "巨鲸已浮盈 {pct}：现在跟单的成交价比巨鲸差。",
+  "chase.betterHint": "当前价格比巨鲸开仓价更优 {pct}。",
+  "chase.evenHint": "当前价格与巨鲸开仓价相近。",
+
+  "detail.label": "所选巨鲸",
+  "detail.tabs": "巨鲸详情视图",
+  "detail.tabOverview": "概览",
+  "detail.tabCalc": "仓位计算器",
+  "detail.pick": "选择一个巨鲸，查看入场检查、离场挂单与跟单成本。",
+  "sig.title": "入场检查",
+  "sig.sinceEntry": "相对巨鲸开仓价",
+  "sig.runway": "巨鲸距强平",
+  "sig.funding": "此方向资金费率",
+  "sig.cost": "跟单 $10万 成本",
+  "sig.exit": "最近的巨鲸离场单",
+  "sec.prices": "价格",
+  "sec.market": "市场",
+  "sec.orders": "巨鲸离场挂单",
+  "sec.slippage": "跟单成本",
+  "sec.track": "历史战绩",
+  "sec.other": "其他持仓",
+  "f.entry": "巨鲸开仓价",
+  "f.mark": "标记价格",
+  "f.mid": "中间价",
+  "f.markMid": "标记价与中间价偏差",
+  "f.liq": "巨鲸强平价",
+  "f.size": "仓位",
+  "f.upnl": "未实现盈亏",
+  "f.funding": "资金费率",
+  "f.fundingValue": "{rate}/小时",
+  "f.apr": "资金费率年化",
+  "f.pays": "支付",
+  "f.receives": "收取",
+  "f.oi": "持仓量",
+  "f.oiShare": "巨鲸占持仓量比例",
+  "f.premium": "相对预言机价格溢价",
+  "f.volume": "24 小时成交额",
+  "f.pnl7d": "7 日盈亏",
+  "f.pnl30d": "30 日盈亏",
+  "f.pnlAll": "累计盈亏",
+  "f.vol30d": "30 日成交额",
+  "f.winRate": "30 日胜率",
+  "f.trades30d": "30 日平仓笔数",
+  "f.updated": "更新于 {ago}",
+  "orders.none": "此币种没有离场挂单。",
+  "orders.trigger": "触发 {price}",
+  "orders.limit": "限价 {price}",
+  "orders.away": "距离 {pct}",
+  "orders.reduceOnly": "只减仓",
+  "orders.placed": "下单于 {ago}",
+  "orderKind.stop_loss": "止损",
+  "orderKind.take_profit": "止盈",
+  "orderKind.trailing_stop": "移动止损",
+  "orderKind.limit": "限价单",
+  "orderKind.unknown": "订单",
+  "tradeSide.buy": "买入",
+  "tradeSide.sell": "卖出",
+  "tradeSide.unknown": "—",
+  "slip.side": "跟单需要{side}。",
+  "slip.bps": "{bps} 基点",
+  "slip.thin": "盘口深度不足",
+  "slip.none": "暂无订单簿数据。",
+
+  "log.title": "24 小时动态",
+  "log.count": "{n} 笔",
+  "log.none": "过去 24 小时没有动态。",
+  "log.fills": "{n} 笔成交",
+  "kind.Opened": "开仓",
+  "kind.Added": "加仓",
+  "kind.Reduced": "减仓",
+  "kind.Closed": "平仓",
+  "kind.Flipped": "反手",
+  "kind.Deposit": "充值",
+  "kind.Withdrawal": "提现",
+  "kind.unknown": "其他",
+  "exec.taker": "吃单",
+  "exec.maker": "挂单",
+  "exec.twap": "TWAP 拆单",
+  "exec.mixed": "混合成交",
+  "action.none": "24 小时内无操作",
+  "action.last": "最近：{kind} {coin} {usd} · {ago}",
+
+  "calc.title": "仓位计算器",
+  "calc.subtitle": "仅为估算，不构成投资建议。全部在你的浏览器内计算。",
+  "calc.wallet": "跟单钱包",
+  "calc.account": "账户资金（USD）",
+  "calc.risk": "单笔风险（%）",
+  "calc.leverage": "杠杆（倍）",
+  "calc.noWallet": "当前没有可供计算的持仓。",
+  "calc.selectedFlat": "{name} 当前没有持仓，请选择有持仓的巨鲸进行计算。",
+  "calc.noLiq": "该持仓没有强平价，无法自动设置止损。",
+  "calc.liqReached": "标记价格已触及该巨鲸的强平价，没有安全的止损位可供计算。",
+  "calc.invalid": "请输入账户资金、大于 0 的风险比例，以及至少 1 倍的杠杆。",
+  "calc.size": "建议仓位",
+  "calc.margin": "所需保证金",
+  "calc.stop": "止损价",
+  "calc.stopHint": "距标记价 {pct}，位于巨鲸强平价 {liq} 之前",
+  "calc.yourLiq": "你的预估强平价",
+  "calc.riskAmount": "止损时亏损",
+  "calc.entry": "入场（标记价）",
+  "calc.slip": "预估滑点",
+  "calc.method": "止损设在标记价到巨鲸强平价距离的 80% 处。仓位 = 风险金额 ÷ 止损距离，上限为账户资金 × 杠杆。你的强平价按逐仓估算，维持保证金按 Hyperliquid 规则计算（该币种最高杠杆下初始保证金的一半）。",
+  "calc.warnMaxLev": "超过此币种最高杠杆 {n} 倍。",
+  "calc.warnLiqBeforeWhale": "你的强平价（{you}）会比巨鲸（{whale}）更早触发，请降低杠杆。",
+  "calc.warnLiqBeforeStop": "止损触发前你就会被强平，请降低杠杆。",
+  "calc.warnCapped": "受杠杆上限限制：触及止损的亏损为 {usd}，低于你设定的风险。",
+  "calc.warnThin": "当前可见盘口无法吃下 {usd}，可能出现较大滑点或仅部分成交。",
+  "calc.warnBeyond": "{usd} 超过已测算的最大档位（{tier}），滑点未知。",
+  "calc.warnChasing": "你的开仓价会比巨鲸差 {pct}。",
+  "calc.use": "计算此仓位",
+
+  "tab.sections": "分页",
+  "tab.wallets": "巨鲸",
+  "tab.activity": "动态",
+  "tab.calc": "计算器",
+
+  "ago.s": "{n} 秒前",
+  "ago.m": "{n} 分钟前",
+  "ago.h": "{h} 小时 {m} 分钟前",
+  "ago.d": "{n} 天前",
+};
+
+// Exported for scripts/check_i18n.mjs, which keeps the three tables in step.
+export const MESSAGES = { en, "zh-TW": zhTW, "zh-CN": zhCN };
+const LOCALE = { en: "en-US", "zh-TW": "zh-TW", "zh-CN": "zh-CN" };
+
+const TRADITIONAL_REGIONS = new Set(["tw", "hk", "mo"]);
+const SIMPLIFIED_REGIONS = new Set(["cn", "sg"]);
+
+/** The first preferred language: Chinese by script, else by region (bare "zh" is Simplified); English otherwise. */
 export function detectLang(languages = navigator.languages ?? [navigator.language]) {
-  const first = String(languages[0] ?? "").toLowerCase();
-  return first === "zh-tw" || first === "zh-hk" || first.startsWith("zh-hant") ? "zh-TW" : "en";
+  const [language, ...subtags] = String(languages[0] ?? "").toLowerCase().split("-");
+  if (language !== "zh") return "en";
+  if (subtags.includes("hant")) return "zh-TW";
+  if (subtags.includes("hans")) return "zh-CN";
+  if (subtags.some((tag) => TRADITIONAL_REGIONS.has(tag))) return "zh-TW";
+  return !subtags.length || subtags.some((tag) => SIMPLIFIED_REGIONS.has(tag)) ? "zh-CN" : "en";
 }
 
 function storedLang() {
@@ -423,6 +633,20 @@ export function translateStatic(root = document) {
   });
 }
 
+// --- wallet names ------------------------------------------------------------------------------
+
+/** The wallet's display name in the current language, else its API label. */
+export function walletName(wallet) {
+  const key = `wallet.${String(wallet?.address ?? "").toLowerCase()}`;
+  return MESSAGES[current][key] ?? wallet?.label ?? "";
+}
+
+/** Same, where the API only gives a label (activity log, consensus lists): resolved through the dashboard's wallets. */
+export function walletNameByLabel(label, wallets) {
+  const wallet = Array.isArray(wallets) ? wallets.find((w) => w.label === label) : null;
+  return walletName(wallet ?? { label });
+}
+
 // --- API enums -> labels ----------------------------------------------------------------------
 // Fixed allow-lists, so an unexpected API string gets a neutral label instead of being shown.
 
@@ -436,6 +660,8 @@ export const executionLabel = (value) => pick("exec", ["taker", "maker", "twap",
 export const orderKindLabel = (kind) =>
   pick("orderKind", ["stop_loss", "take_profit", "trailing_stop", "limit"], kind, "unknown");
 export const tradeSideLabel = (side) => pick("tradeSide", ["buy", "sell"], side, "unknown");
+export const TRENDS = new Set(["safer", "riskier", "flat"]);
+export const trendLabel = (trend) => t(`trend.${TRENDS.has(trend) ? trend : "flat"}`);
 export const stanceLabel = (stance) =>
   pick("stance", ["all_long", "all_short", "split", "all_flat"], stance, "unknown");
 export const modeLabel = (mode) => (mode === "live" || mode === "demo" ? t(`mode.${mode}`) : "");

@@ -259,6 +259,43 @@ dt[class*="tone-"],
   transition: width 0.4s ease;
 }
 
+/* 24h sparkline beside the runway figure; up is safer. */
+.runway.has-spark {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--s3);
+}
+.runway.has-spark .spark {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.spark {
+  --spark: var(--neutral);
+  display: block;
+}
+.spark-safer {
+  --spark: var(--good);
+}
+.spark-riskier {
+  --spark: var(--bad);
+}
+.spark-line {
+  fill: none;
+  stroke: var(--spark);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.spark-end {
+  fill: var(--spark);
+}
+.spark-alert {
+  stroke: var(--text-faint);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
 @keyframes pulse {
   0% {
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--risk-critical) 70%, transparent);

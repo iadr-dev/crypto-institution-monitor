@@ -11,6 +11,8 @@ import {
   stanceLabel,
   t,
   tradeSideLabel,
+  walletName,
+  walletNameByLabel,
 } from "./i18n.js";
 import {
   NA,
@@ -32,6 +34,7 @@ import {
   toneClass,
   usd,
 } from "./format.js";
+import { sparkline } from "./sparkline.js";
 
 const list = (value) => (Array.isArray(value) ? value : []);
 
@@ -54,11 +57,11 @@ function kv(label, value, className = "num") {
 }
 
 /** Liquidation runway: % distance, band label, and a meter that fills as liquidation nears. */
-export function runway(distancePct, risk) {
+export function runway(distancePct, risk, spark = null) {
   const hasLiq = num(distancePct) != null;
   return h(
     "div",
-    { class: `runway risk ${riskClass(risk)}` },
+    { class: `runway risk ${riskClass(risk)}${spark ? " has-spark" : ""}` },
     h(
       "div",
       { class: "runway-head" },
@@ -66,6 +69,7 @@ export function runway(distancePct, risk) {
       hasLiq ? h("span", { class: "runway-label" }, `${t("pos.toLiq")} · ${riskLabel(risk)}`) : null,
     ),
     h("div", { class: "meter", "aria-hidden": "true" }, h("span", { style: { width: `${meterFill(distancePct)}%` } })),
+    spark,
   );
 }
 
@@ -110,13 +114,16 @@ export function notice(text, kind = "info") {
 
 // --- BTC consensus -----------------------------------------------------------------------------
 
-function nameGroup(labelKey, names, tone) {
+function nameGroup(labelKey, labels, wallets, tone) {
   let text = NA;
-  if (Array.isArray(names)) text = names.length ? names.join(", ") : t("consensus.none");
+  if (Array.isArray(labels)) {
+    const names = labels.map((label) => walletNameByLabel(label, wallets));
+    text = names.length ? names.join(", ") : t("consensus.none");
+  }
   return h("div", { class: "consensus-group" }, h("dt", { class: toneClass(tone) }, t(labelKey)), h("dd", {}, text));
 }
 
-export function consensusCard(consensus) {
+export function consensusCard(consensus, wallets) {
   const c = consensus ?? {};
   const netBtc = num(c.net_btc);
   return h(
@@ -131,9 +138,9 @@ export function consensusCard(consensus) {
     h(
       "dl",
       { class: "consensus-groups" },
-      nameGroup("consensus.long", c.long_wallets, "good"),
-      nameGroup("consensus.short", c.short_wallets, "bad"),
-      nameGroup("consensus.flat", c.flat_wallets, "neutral"),
+      nameGroup("consensus.long", c.long_wallets, wallets, "good"),
+      nameGroup("consensus.short", c.short_wallets, wallets, "bad"),
+      nameGroup("consensus.flat", c.flat_wallets, wallets, "neutral"),
     ),
     h(
       "dl",
@@ -151,6 +158,27 @@ function lastActionText(action) {
   if (!action) return t("action.none");
   const parts = [kindLabel(action.kind), action.coin, usd(action.usd_value)].filter(Boolean);
   return parts.join(" ");
+}
+
+/**
+ * The position nearest to liquidation: what the wallet-level distance and risk describe. Usually the
+ * primary (largest) position, but not always, e.g. a small, highly levered side bet.
+ */
+function closestPosition(wallet) {
+  return list(wallet.positions).find((p) => p.liq_distance_pct === wallet.liq_distance_pct) ?? wallet.primary;
+}
+
+/** History of the position whose distance the tile shows. */
+function closestSparkline(wallet) {
+  return sparkline(closestPosition(wallet)?.liq_distance_history, walletName(wallet));
+}
+
+/** "Liq $139.20", plus the coin when it isn't the primary position's, so the price matches the %. */
+function closestLiqHint(wallet) {
+  const near = closestPosition(wallet);
+  if (num(near?.liquidation_price) == null) return "";
+  const text = t("pos.liq", { price: price(near.liquidation_price) });
+  return near.coin === wallet.primary?.coin ? text : text + " · " + near.coin;
 }
 
 /**
@@ -173,7 +201,7 @@ export function walletTile(wallet, { selected, onSelect, controls }) {
     h(
       "span",
       { class: "tile-head" },
-      h("span", { class: "tile-name" }, wallet.label, wallet.is_btc ? [" ", btcBadge()] : null),
+      h("span", { class: "tile-name" }, walletName(wallet), wallet.is_btc ? [" ", btcBadge()] : null),
       sidePill(wallet.side),
     ),
     p
@@ -184,7 +212,7 @@ export function walletTile(wallet, { selected, onSelect, controls }) {
           h("span", { class: "dim" }, `${usd(p.notional_usd)} · ${t("pos.lev", { n: p.leverage ?? NA })}`),
         )
       : h("span", { class: "tile-pos dim" }, t("pos.none")),
-    p ? runway(wallet.liq_distance_pct, wallet.risk) : null,
+    p ? runway(wallet.liq_distance_pct, wallet.risk, closestSparkline(wallet)) : null,
     p
       ? h(
           "span",
@@ -276,7 +304,7 @@ export function signals(wallet) {
       t("sig.runway"),
       num(wallet.liq_distance_pct) == null ? riskLabel("none") : percent(wallet.liq_distance_pct),
       riskTone(wallet.risk),
-      num(p?.liquidation_price) == null ? "" : t("pos.liq", { price: price(p.liquidation_price) }),
+      closestLiqHint(wallet),
     ),
     funding,
     costSignal(p?.slippage),
@@ -454,7 +482,7 @@ export function walletDetail(wallet, { id, onSize } = {}) {
     h(
       "div",
       { class: "detail-title" },
-      h("h2", {}, wallet.label, wallet.is_btc ? [" ", btcBadge()] : null),
+      h("h2", {}, walletName(wallet), wallet.is_btc ? [" ", btcBadge()] : null),
       h(
         "a",
         {
@@ -512,7 +540,7 @@ export function walletDetail(wallet, { id, onSize } = {}) {
 
 // --- activity log ------------------------------------------------------------------------------
 
-export function logItem(action) {
+export function logItem(action, wallets) {
   const fills = num(action.fills);
   const meta = [
     action.execution ? executionLabel(action.execution) : "",
@@ -528,7 +556,7 @@ export function logItem(action) {
       h(
         "div",
         { class: "log-line" },
-        h("strong", {}, action.wallet_label),
+        h("strong", {}, walletNameByLabel(action.wallet_label, wallets)),
         action.coin ? h("span", {}, action.coin) : null,
         h("span", { class: "num" }, usd(action.usd_value)),
         num(action.size) != null && action.coin

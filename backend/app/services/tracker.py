@@ -22,6 +22,7 @@ from app.domain.models import (
     AccountSnapshot,
     Action,
     ActionKind,
+    Candle,
     MarketContext,
     OpenOrder,
     OrderBook,
@@ -66,6 +67,7 @@ class Tracker:
         self._books: dict[str, OrderBook] = {}
         self._orders: dict[str, tuple[OpenOrder, ...]] = {}
         self._tracks: dict[str, TrackRecord] = {}
+        self._candles: dict[str, tuple[Candle, ...]] = {}  # by coin, shared by every wallet holding it
         self._feed = FeedStatus(mode="connecting", connected=False, last_message_ms=None)
         self._version = 0
         self._changed = asyncio.Event()
@@ -120,6 +122,13 @@ class Tracker:
     def apply_book(self, book: OrderBook) -> None:
         self._books[book.coin] = book
         self._touch()
+
+    def apply_candles(self, coin: str, candles: Iterable[Candle]) -> None:
+        """Replace a coin's 24h candles: every fetch returns the whole window."""
+        snapshot = tuple(candles)
+        if snapshot != self._candles.get(coin):
+            self._candles[coin] = snapshot
+            self._touch()
 
     def apply_orders(self, address: str, orders: Iterable[OpenOrder]) -> None:
         """Replace the wallet's open orders: the exchange always sends the full list."""
@@ -208,7 +217,9 @@ class Tracker:
         return view, payload
 
     def _view_context(self) -> ViewContext:
-        return ViewContext(self._marks, self._mids, self._market, self._books, self._orders, self._tracks)
+        return ViewContext(
+            self._marks, self._mids, self._market, self._books, self._orders, self._tracks, self._candles, now_ms()
+        )
 
     def _enrich(self, wallet: Wallet, alert: Alert) -> Alert:
         """Attach what a trader needs beside the bare change: the position's live view and the fills behind it."""

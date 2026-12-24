@@ -40,6 +40,18 @@ export function h(tag, props = {}, ...children) {
   return element;
 }
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** Like h(), for SVG: every key is set as an attribute, `class` included. */
+export function svg(tag, attrs = {}, ...children) {
+  const element = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value != null && value !== false) element.setAttribute(key, String(value));
+  }
+  element.append(...children.flat(Infinity).filter(isRenderable));
+  return element;
+}
+
 /**
  * An element showing "12s ago" that the shared ticker keeps fresh. With `key`, the text is the
  * message `key` with {ago} filled in, e.g. "Updated 12s ago".

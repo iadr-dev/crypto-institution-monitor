@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
+from app.domain.history import DistanceHistory, distance_history
 from app.domain.market import (
     classify_execution,
     distance_pct,
@@ -17,6 +18,7 @@ from app.domain.models import (
     AccountSnapshot,
     Action,
     ActionKind,
+    Candle,
     ConsensusStance,
     MarketContext,
     OpenOrder,
@@ -105,6 +107,7 @@ class PositionView:
     market: MarketView | None
     orders: list[OrderView]
     slippage: SlippageView | None
+    liq_distance_history: DistanceHistory | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,6 +163,8 @@ class ViewContext:
     books: Mapping[str, OrderBook] = field(default_factory=dict)
     orders: Mapping[str, Sequence[OpenOrder]] = field(default_factory=dict)  # by wallet address
     tracks: Mapping[str, TrackRecord] = field(default_factory=dict)  # by wallet address
+    candles: Mapping[str, Sequence[Candle]] = field(default_factory=dict)  # by coin, oldest first
+    now_ms: int = 0
 
 
 def mark_price_for(position: Position, ctx: ViewContext) -> float:
@@ -235,6 +240,9 @@ def build_position_view(position: Position, ctx: ViewContext, orders: Sequence[O
         market=build_market_view(position, mark, market) if market else None,
         orders=order_views,
         slippage=build_slippage_view(position, ctx.books.get(position.coin)),
+        liq_distance_history=distance_history(
+            position.side, position.liquidation_price, ctx.candles.get(position.coin, ()), ctx.now_ms, distance
+        ),
     )
 
 
