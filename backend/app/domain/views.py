@@ -229,7 +229,7 @@ def build_position_view(position: Position, ctx: ViewContext, orders: Sequence[O
         # Re-price PnL at the live mark so it ticks between account snapshots.
         unrealized_pnl=position.size * (mark - position.entry_price) if quoted else position.unrealized_pnl,
         leverage=position.leverage,
-        max_leverage=position.max_leverage,
+        max_leverage=market.max_leverage if market else None,
         mid_price=ctx.mids.get(position.coin),
         move_since_entry_pct=move_since_entry_pct(position.side, position.entry_price, mark),
         market=build_market_view(position, mark, market) if market else None,

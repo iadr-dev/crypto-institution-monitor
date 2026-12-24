@@ -81,7 +81,6 @@ class Position:
     liquidation_price: float | None
     leverage: float
     margin_used: float
-    max_leverage: float | None = None  # exchange limit for this coin; sets the maintenance margin
 
     @property
     def side(self) -> Side:
@@ -125,6 +124,9 @@ class MarketContext:
     open_interest: float  # in coins
     oracle_price: float
     day_volume_usd: float
+    # The coin's base (lowest-tier) max leverage. Deliberately not the whale's position `maxLeverage`:
+    # that one reflects the margin tier of a huge position, not what a normal-sized trade gets.
+    max_leverage: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

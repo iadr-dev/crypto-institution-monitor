@@ -151,7 +151,9 @@ class DemoFeed:
         for coin, (funding, open_interest, premium, volume) in MARKET.items():
             mark = self._marks[coin]
             drift = 1 + self._rng.gauss(0, 0.02)
-            contexts[coin] = MarketContext(funding * drift, open_interest * drift, mark / (1 + premium), volume * drift)
+            contexts[coin] = MarketContext(
+                funding * drift, open_interest * drift, mark / (1 + premium), volume * drift, DEMO_MAX_LEVERAGE.get(coin, 10)
+            )
         self._tracker.apply_market(contexts)
 
     def _publish_books(self) -> None:
@@ -209,7 +211,6 @@ class DemoFeed:
             liquidation_price=sim.liquidation_price(),
             leverage=sim.leverage,
             margin_used=value / sim.leverage,
-            max_leverage=DEMO_MAX_LEVERAGE.get(sim.coin, 10),
         )
 
     def _seed_history(self) -> None:

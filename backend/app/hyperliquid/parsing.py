@@ -59,7 +59,6 @@ def parse_position(raw: Json) -> Position:
         liquidation_price=_optional_float(raw.get("liquidationPx")),
         leverage=_float(leverage.get("value")),
         margin_used=_float(raw.get("marginUsed")),
-        max_leverage=_optional_float(raw.get("maxLeverage")),
     )
 
 
@@ -102,17 +101,23 @@ def _asset_rows(raw: Sequence[Any]) -> Iterator[tuple[str, Json]]:
     return zip((asset["name"] for asset in universe), contexts, strict=False)
 
 
+def _max_leverage_by_coin(raw: Sequence[Any]) -> dict[str, float | None]:
+    return {asset["name"]: _optional_float(asset.get("maxLeverage")) for asset in raw[0]["universe"]}
+
+
 def parse_meta_quotes(raw: Sequence[Any]) -> tuple[dict[str, float], dict[str, float]]:
     return _quotes(_asset_rows(raw))
 
 
 def parse_market_contexts(raw: Sequence[Any]) -> dict[str, MarketContext]:
+    max_leverage = _max_leverage_by_coin(raw)
     return {
         coin: MarketContext(
             funding_rate=_float(ctx.get("funding")),
             open_interest=_float(ctx.get("openInterest")),
             oracle_price=_float(ctx.get("oraclePx")),
             day_volume_usd=_float(ctx.get("dayNtlVlm")),
+            max_leverage=max_leverage.get(coin),
         )
         for coin, ctx in _asset_rows(raw)
         if is_perp_coin(coin)

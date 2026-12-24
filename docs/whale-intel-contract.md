@@ -83,7 +83,9 @@ and whether the market can absorb you".
                                     // falls back to mid, then implied price. liq_distance_pct,
                                     // risk and unrealized_pnl are all computed from this.
   "mid_price": 47200.5,             // NEW: order-book mid, null if unknown
-  "max_leverage": 40,               // NEW: exchange max leverage for the coin (maintenance margin = 1 / (2 * max)); null if unknown
+  "max_leverage": 40,               // NEW: the coin's base max leverage from metaAndAssetCtxs universe (maintenance margin
+                                    // = 1 / (2 * max)). NOT the whale's position maxLeverage, which reflects the margin tier
+                                    // of a very large position. null if market context isn't loaded yet
 
   "move_since_entry_pct": 3.2,      // NEW (feature 2). Signed in the POSITION'S favour:
                                     //   long:  (mark - entry) / entry * 100

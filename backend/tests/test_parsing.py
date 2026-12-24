@@ -34,7 +34,6 @@ CLEARINGHOUSE = {
                 "unrealizedPnl": "26899327.4543030001",
                 "liquidationPx": "60600.0015113499",
                 "marginUsed": "15520213.0456649996",
-                "maxLeverage": 40,
             },
         },
         {
@@ -61,8 +60,6 @@ def test_clearinghouse_state_parses_signed_sizes_and_null_liquidation():
     assert btc.size == -1107.83478
     assert btc.liquidation_price == 60600.0015113499
     assert btc.leverage == 8
-    assert btc.max_leverage == 40
-    assert eth.max_leverage is None  # not in the fixture: unknown, not a guess
     assert eth.liquidation_price is None
     assert snap.account_value == 15521208.4994050004
     assert snap.time_ms == 1798014371746
@@ -91,7 +88,7 @@ def test_fast_asset_ctxs_decode_marks_and_mids_for_perps_only():
 
 
 META_AND_CTXS = [
-    {"universe": [{"name": "BTC"}, {"name": "ETH"}]},
+    {"universe": [{"name": "BTC", "maxLeverage": 40}, {"name": "ETH"}]},
     [
         {"funding": "0.0000125", "openInterest": "48721.9", "dayNtlVlm": "1817835287.7", "oraclePx": "47198.7"},
         {"funding": "-0.00002", "openInterest": "1000", "dayNtlVlm": "5", "oraclePx": "2200"},
@@ -104,6 +101,9 @@ def test_market_contexts_pair_universe_with_ctxs():
     assert contexts["BTC"].funding_rate == 0.0000125
     assert contexts["BTC"].open_interest == 48721.9
     assert contexts["ETH"].funding_rate == -0.00002
+    # Base max leverage comes from the coin universe; unknown stays None rather than a guess.
+    assert contexts["BTC"].max_leverage == 40
+    assert contexts["ETH"].max_leverage is None
 
 
 def order(**overrides) -> dict:
