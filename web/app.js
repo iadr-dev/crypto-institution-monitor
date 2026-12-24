@@ -2,7 +2,7 @@ import { connectDashboard } from "./shared/api.js";
 import { createCalculator } from "./shared/calculator.js";
 import { agoElement, h, renderInto } from "./shared/dom.js";
 import { NA, percent, pnlClass, riskClass, startAgoTicker, usd } from "./shared/format.js";
-import { getLang, modeLabel, onLangChange, setLang, t, translateStatic } from "./shared/i18n.js";
+import { getLang, modeLabel, onLangChange, setLang, t, translateStatic, walletName } from "./shared/i18n.js";
 import { consensusCard, logItem, notice, skeletonTiles, walletDetail, walletTile } from "./shared/views.js";
 
 const FILTER_KEY = "whale-monitor.filter";
@@ -86,7 +86,7 @@ function renderStats(wallets) {
             { class: `risk ${riskClass(closest.risk)}` },
             h("span", { class: "risk-chip" }, percent(closest.liq_distance_pct)),
           ),
-          h("span", { class: "stat-sub" }, closest.label),
+          h("span", { class: "stat-sub" }, walletName(closest)),
         ]
       : [NA]),
   );
@@ -126,7 +126,7 @@ function render() {
   $("wallet-count").textContent = t("app.walletCount", {
     n: allWallets.length,
   });
-  renderInto($("consensus"), consensusCard(state.dashboard.btc_consensus));
+  renderInto($("consensus"), consensusCard(state.dashboard.btc_consensus, state.dashboard.wallets));
   renderStats(wallets);
   renderInto(
     $("tiles"),
@@ -144,7 +144,7 @@ function render() {
   calculator.update(wallets, current?.address ?? null);
   renderDetailTabs();
 
-  renderInto($("action-log"), actions.length ? actions.map(logItem) : h("li", {}, notice(t("log.none"))));
+  renderInto($("action-log"), actions.length ? actions.map((a) => logItem(a, state.dashboard.wallets)) : h("li", {}, notice(t("log.none"))));
   $("log-count").textContent = t("log.count", { n: actions.length });
 }
 

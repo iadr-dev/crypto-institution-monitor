@@ -11,6 +11,8 @@ import {
   stanceLabel,
   t,
   tradeSideLabel,
+  walletName,
+  walletNameByLabel,
 } from "./i18n.js";
 import {
   NA,
@@ -112,13 +114,16 @@ export function notice(text, kind = "info") {
 
 // --- BTC consensus -----------------------------------------------------------------------------
 
-function nameGroup(labelKey, names, tone) {
+function nameGroup(labelKey, labels, wallets, tone) {
   let text = NA;
-  if (Array.isArray(names)) text = names.length ? names.join(", ") : t("consensus.none");
+  if (Array.isArray(labels)) {
+    const names = labels.map((label) => walletNameByLabel(label, wallets));
+    text = names.length ? names.join(", ") : t("consensus.none");
+  }
   return h("div", { class: "consensus-group" }, h("dt", { class: toneClass(tone) }, t(labelKey)), h("dd", {}, text));
 }
 
-export function consensusCard(consensus) {
+export function consensusCard(consensus, wallets) {
   const c = consensus ?? {};
   const netBtc = num(c.net_btc);
   return h(
@@ -133,9 +138,9 @@ export function consensusCard(consensus) {
     h(
       "dl",
       { class: "consensus-groups" },
-      nameGroup("consensus.long", c.long_wallets, "good"),
-      nameGroup("consensus.short", c.short_wallets, "bad"),
-      nameGroup("consensus.flat", c.flat_wallets, "neutral"),
+      nameGroup("consensus.long", c.long_wallets, wallets, "good"),
+      nameGroup("consensus.short", c.short_wallets, wallets, "bad"),
+      nameGroup("consensus.flat", c.flat_wallets, wallets, "neutral"),
     ),
     h(
       "dl",
@@ -158,7 +163,7 @@ function lastActionText(action) {
 /** History of the position whose distance the tile shows, which is the closest one, not always the primary. */
 function closestSparkline(wallet) {
   const closest = list(wallet.positions).find((p) => p.liq_distance_pct === wallet.liq_distance_pct);
-  return sparkline(closest?.liq_distance_history, wallet.label);
+  return sparkline(closest?.liq_distance_history, walletName(wallet));
 }
 
 /**
@@ -181,7 +186,7 @@ export function walletTile(wallet, { selected, onSelect, controls }) {
     h(
       "span",
       { class: "tile-head" },
-      h("span", { class: "tile-name" }, wallet.label, wallet.is_btc ? [" ", btcBadge()] : null),
+      h("span", { class: "tile-name" }, walletName(wallet), wallet.is_btc ? [" ", btcBadge()] : null),
       sidePill(wallet.side),
     ),
     p
@@ -462,7 +467,7 @@ export function walletDetail(wallet, { id, onSize } = {}) {
     h(
       "div",
       { class: "detail-title" },
-      h("h2", {}, wallet.label, wallet.is_btc ? [" ", btcBadge()] : null),
+      h("h2", {}, walletName(wallet), wallet.is_btc ? [" ", btcBadge()] : null),
       h(
         "a",
         {
@@ -520,7 +525,7 @@ export function walletDetail(wallet, { id, onSize } = {}) {
 
 // --- activity log ------------------------------------------------------------------------------
 
-export function logItem(action) {
+export function logItem(action, wallets) {
   const fills = num(action.fills);
   const meta = [
     action.execution ? executionLabel(action.execution) : "",
@@ -536,7 +541,7 @@ export function logItem(action) {
       h(
         "div",
         { class: "log-line" },
-        h("strong", {}, action.wallet_label),
+        h("strong", {}, walletNameByLabel(action.wallet_label, wallets)),
         action.coin ? h("span", {}, action.coin) : null,
         h("span", { class: "num" }, usd(action.usd_value)),
         num(action.size) != null && action.coin

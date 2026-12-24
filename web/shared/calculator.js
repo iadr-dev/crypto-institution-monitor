@@ -2,7 +2,7 @@
 // maths; `createCalculator` is the form, built once so typing survives live data updates.
 
 import { h } from "./dom.js";
-import { t } from "./i18n.js";
+import { t, walletName } from "./i18n.js";
 import { NA, bps, num, percent, price, quantity, usd, usdWhole } from "./format.js";
 
 const STORE_KEY = "whale-monitor.calc";
@@ -160,7 +160,7 @@ export function createCalculator({ withPicker = false, onPick } = {}) {
 
   function renderResult() {
     if (flatSelection) {
-      result.replaceChildren(h("p", { class: "notice" }, t("calc.selectedFlat", { name: flatSelection.label })));
+      result.replaceChildren(h("p", { class: "notice" }, t("calc.selectedFlat", { name: walletName(flatSelection) })));
       return;
     }
     const p = wallet?.primary;
@@ -227,11 +227,11 @@ export function createCalculator({ withPicker = false, onPick } = {}) {
 
   function renderPicker(wallets) {
     const options = wallets.filter((w) => w.primary);
-    const keys = options.map((w) => `${w.address}:${w.label}`).join("|") + `#${t("calc.wallet")}`;
+    const keys = options.map((w) => `${w.address}:${walletName(w)}`).join("|") + `#${t("calc.wallet")}`;
     if (keys !== pickerKeys) {
       pickerKeys = keys;
       picker.replaceChildren(
-        ...options.map((w) => h("option", { value: w.address }, `${w.label} · ${w.primary.coin}`)),
+        ...options.map((w) => h("option", { value: w.address }, `${walletName(w)} · ${w.primary.coin}`)),
       );
     }
     if (wallet) picker.value = wallet.address;

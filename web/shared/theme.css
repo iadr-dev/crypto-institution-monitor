@@ -66,6 +66,13 @@
   --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
 }
 
+/* Simplified Chinese needs SC fonts first: the TC ones lack some Simplified glyphs. */
+:root:lang(zh-CN) {
+  --font-ui:
+    "Inter", "Segoe UI", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", Roboto,
+    sans-serif;
+}
+
 *,
 *::before,
 *::after {

@@ -67,9 +67,9 @@ function render() {
   }
   const wallets = byFilter(list(state.dashboard.wallets));
   const actions = byFilter(list(state.dashboard.actions));
-  renderInto($("consensus"), consensusCard(state.dashboard.btc_consensus));
+  renderInto($("consensus"), consensusCard(state.dashboard.btc_consensus, state.dashboard.wallets));
   renderInto($("tiles"), walletItems(wallets));
-  renderInto($("action-log"), actions.length ? actions.map(logItem) : h("li", {}, notice(t("log.none"))));
+  renderInto($("action-log"), actions.length ? actions.map((a) => logItem(a, state.dashboard.wallets)) : h("li", {}, notice(t("log.none"))));
   $("log-count").textContent = t("log.count", { n: actions.length });
   calculator.update(wallets, state.selected);
 

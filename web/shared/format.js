@@ -1,6 +1,6 @@
 // Text formatting shared by the web dashboard and the mobile PWA. Every helper returns plain text
 // (markup is built with dom.js), takes possibly-null API values, and returns "—" for missing data.
-// Numbers follow the current language through Intl (en-US or zh-TW).
+// Numbers follow the current language through Intl (en-US, zh-TW or zh-CN).
 
 import { locale, t } from "./i18n.js";
 
@@ -22,7 +22,7 @@ const USD = {
   currencyDisplay: "narrowSymbol",
 };
 
-/** Compact money: "$21.3M" in English, "$2130萬" in zh-TW. */
+/** Compact money: "$21.3M" in English, "$2130萬" in zh-TW, "$2130万" in zh-CN. */
 export function usd(value, { signed = false } = {}) {
   const v = num(value);
   if (v == null) return NA;
