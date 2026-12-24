@@ -7,11 +7,14 @@ import { consensusCard, logItem, notice, skeletonTiles, walletDetail, walletTile
 
 const FILTER_KEY = "whale-monitor.filter";
 const SELECTED_KEY = "whale-monitor.selected";
+const DETAIL_TAB_KEY = "whale-monitor.detail-tab";
+const DETAIL_TABS = ["overview", "calc"];
 
 const state = {
   dashboard: null,
   filter: new URLSearchParams(location.search).get("filter") || localStorage.getItem(FILTER_KEY) || "all",
   selected: localStorage.getItem(SELECTED_KEY),
+  detailTab: DETAIL_TABS.includes(localStorage.getItem(DETAIL_TAB_KEY)) ? localStorage.getItem(DETAIL_TAB_KEY) : "overview",
   connection: "connecting",
   everConnected: false,
 };
@@ -29,6 +32,33 @@ function select(address) {
   render();
   if (!matchMedia("(min-width: 1024px)").matches)
     $("detail-pane").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+/** Overview or calculator for the selected whale; the choice survives switching whales and reloads. */
+function showDetailTab(tab) {
+  state.detailTab = DETAIL_TABS.includes(tab) ? tab : "overview";
+  localStorage.setItem(DETAIL_TAB_KEY, state.detailTab);
+  renderDetailTabs();
+}
+
+function renderDetailTabs() {
+  document.querySelectorAll("[data-detail-tab]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.detailTab === state.detailTab));
+  });
+  $("detail").hidden = state.detailTab !== "overview";
+  $("calc-mount").hidden = state.detailTab !== "calc";
+}
+
+document.querySelectorAll("[data-detail-tab]").forEach((button) => {
+  button.addEventListener("click", () => showDetailTab(button.dataset.detailTab));
+});
+
+/** "Size this trade" on the overview: select that whale and open the calculator tab. */
+function sizeTrade(address) {
+  state.selected = address;
+  localStorage.setItem(SELECTED_KEY, address);
+  showDetailTab("calc");
+  render();
 }
 
 /** The selected wallet if it is visible, else the first visible one with a position. */
@@ -110,9 +140,9 @@ function render() {
         )
       : h("li", {}, notice(t("wallets.none"))),
   );
-  renderInto($("detail"), current ? walletDetail(current) : notice(t("detail.pick")));
+  renderInto($("detail"), current ? walletDetail(current, { onSize: sizeTrade }) : notice(t("detail.pick")));
   calculator.update(wallets, current?.address ?? null);
-  calculator.element.hidden = !current?.primary;
+  renderDetailTabs();
 
   renderInto($("action-log"), actions.length ? actions.map(logItem) : h("li", {}, notice(t("log.none"))));
   $("log-count").textContent = t("log.count", { n: actions.length });

@@ -122,6 +122,9 @@ body {
   min-width: 0;
   scroll-margin-top: var(--s3);
 }
+.detail-tabs {
+  align-self: flex-start;
+}
 .log-pane {
   grid-area: log;
   overflow: hidden;

@@ -70,8 +70,13 @@
       </section>
 
       <section id="detail-pane" class="detail-pane" aria-label="Selected whale" data-i18n-aria-label="detail.label">
+        <fieldset class="segmented detail-tabs">
+          <legend class="sr-only" data-i18n="detail.tabs">Whale detail view</legend>
+          <button type="button" data-detail-tab="overview" aria-pressed="true" aria-controls="detail" data-i18n="detail.tabOverview">Overview</button>
+          <button type="button" data-detail-tab="calc" aria-pressed="false" aria-controls="calc-mount" data-i18n="detail.tabCalc">Size calculator</button>
+        </fieldset>
         <div id="detail" class="card detail-card"></div>
-        <div id="calc-mount"></div>
+        <div id="calc-mount" hidden></div>
       </section>
 
       <section class="log-pane card" aria-labelledby="log-title">

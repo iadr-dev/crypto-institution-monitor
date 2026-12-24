@@ -59,6 +59,7 @@ def parse_position(raw: Json) -> Position:
         liquidation_price=_optional_float(raw.get("liquidationPx")),
         leverage=_float(leverage.get("value")),
         margin_used=_float(raw.get("marginUsed")),
+        max_leverage=_optional_float(raw.get("maxLeverage")),
     )
 
 

@@ -34,6 +34,7 @@ TICK_S = 1.0
 EVENT_EVERY_TICKS = (15, 40)
 START_PRICES = {"BTC": 87_000.0, "ETH": 2_950.0, "HYPE": 26.0, "SOL": 125.0}
 SEED_TRADE_SIZE = {"BTC": 25.0, "ETH": 800.0, "HYPE": 40_000.0, "SOL": 9_000.0}
+DEMO_MAX_LEVERAGE = {"BTC": 40, "ETH": 25, "SOL": 20, "HYPE": 10}  # matches Hyperliquid meta
 VOLATILITY = {"BTC": 0.0012, "ETH": 0.0016, "HYPE": 0.003, "SOL": 0.002}
 MARK_NOISE = 0.0001  # the exchange mark trails the book mid by a hair
 
@@ -114,6 +115,7 @@ class DemoFeed:
         next_event = self._rng.randint(*EVENT_EVERY_TICKS)
         for tick in itertools.count():
             self._walk_prices()
+            self._liquidate_breached()
             if tick == next_event:
                 self._random_event()
                 next_event = tick + self._rng.randint(*EVENT_EVERY_TICKS)
@@ -207,6 +209,7 @@ class DemoFeed:
             liquidation_price=sim.liquidation_price(),
             leverage=sim.leverage,
             margin_used=value / sim.leverage,
+            max_leverage=DEMO_MAX_LEVERAGE.get(sim.coin, 10),
         )
 
     def _seed_history(self) -> None:
@@ -289,6 +292,16 @@ class DemoFeed:
             position.size = 0.0  # close
             book.remove(position)
         self._record_trade(wallet.address, position.coin, before, position.size)
+
+    def _liquidate_breached(self) -> None:
+        """Like the exchange: a position whose mark crosses its liquidation price is closed."""
+        for address, book in self._books.items():
+            for sim in list(book):
+                mark = self._marks.get(sim.coin, self._prices[sim.coin])
+                liq = sim.liquidation_price()
+                if (sim.size > 0 and mark <= liq) or (sim.size < 0 and mark >= liq):
+                    book.remove(sim)
+                    self._record_trade(address, sim.coin, sim.size, 0.0)
 
     def _record_trade(self, address: str, coin: str, before: float, after: float) -> None:
         kind = classify_position_change(before, after)

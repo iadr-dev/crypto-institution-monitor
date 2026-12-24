@@ -282,3 +282,20 @@ def test_track_record_win_rate_uses_only_the_last_30_days():
     record = next(w for w in tracker.dashboard().wallets if w.address == address).track_record
     assert record.closed_trades_30d == 2
     assert record.win_rate_30d_pct == 50.0
+
+
+def test_demo_closes_positions_whose_mark_crosses_liquidation():
+    """The demo must never show a live position past its own liquidation price."""
+    from app.config import WALLETS
+    from app.domain.alerts import AlertEngine, AlertThresholds
+    from app.feeds.demo import DemoFeed
+    from app.services.tracker import Tracker
+
+    tracker = Tracker(WALLETS, AlertEngine(AlertThresholds(), started_ms=0))
+    feed = DemoFeed(tracker, seed=7)
+    feed._walk_prices()
+    hype_top = next(w for w in WALLETS if w.label == "HYPE Top").address
+    sim = feed._books[hype_top][0]
+    feed._marks[sim.coin] = sim.liquidation_price() * 0.99  # long, price now below its liquidation
+    feed._liquidate_breached()
+    assert feed._books[hype_top] == []

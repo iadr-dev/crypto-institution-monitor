@@ -81,6 +81,7 @@ class Position:
     liquidation_price: float | None
     leverage: float
     margin_used: float
+    max_leverage: float | None = None  # exchange limit for this coin; sets the maintenance margin
 
     @property
     def side(self) -> Side:

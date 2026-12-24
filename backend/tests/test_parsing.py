@@ -34,6 +34,7 @@ CLEARINGHOUSE = {
                 "unrealizedPnl": "26899327.4543030001",
                 "liquidationPx": "60600.0015113499",
                 "marginUsed": "15520213.0456649996",
+                "maxLeverage": 40,
             },
         },
         {
@@ -60,6 +61,8 @@ def test_clearinghouse_state_parses_signed_sizes_and_null_liquidation():
     assert btc.size == -1107.83478
     assert btc.liquidation_price == 60600.0015113499
     assert btc.leverage == 8
+    assert btc.max_leverage == 40
+    assert eth.max_leverage is None  # not in the fixture: unknown, not a guess
     assert eth.liquidation_price is None
     assert snap.account_value == 15521208.4994050004
     assert snap.time_ms == 1798014371746

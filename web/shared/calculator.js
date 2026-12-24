@@ -16,7 +16,8 @@ export const STOP_FRACTION = 0.8;
  * leverage, i.e. 1 / (2 * max). Unknown coins assume 10x, the conservative end.
  */
 const MAX_LEVERAGE = { BTC: 40, ETH: 25, SOL: 20, XRP: 20, HYPE: 10 };
-export const maxLeverage = (coin) => MAX_LEVERAGE[coin] ?? 10;
+/** The exchange's limit for this position (from the API), falling back to a static table. */
+export const maxLeverage = (p) => p.max_leverage ?? MAX_LEVERAGE[p.coin] ?? 10;
 
 /** +1 for long, -1 for short, 0 for anything else. */
 function sideDirection(side) {
@@ -36,7 +37,8 @@ export function sizePosition(p, { account, riskPct, leverage }) {
   const dir = sideDirection(p?.side);
   if (!(account > 0) || !(riskPct > 0) || !(leverage >= 1)) return { error: "invalid" };
   if (!dir || !(mark > 0)) return { error: "noWallet" };
-  if (whaleLiq == null || (whaleLiq - mark) * dir >= 0) return { error: "noLiq" };
+  if (whaleLiq == null) return { error: "noLiq" };
+  if ((whaleLiq - mark) * dir >= 0) return { error: "liqReached" }; // mark is at or past the whale's liquidation
 
   const stop = mark + STOP_FRACTION * (whaleLiq - mark);
   const stopPct = Math.abs(mark - stop) / mark;
@@ -45,7 +47,7 @@ export function sizePosition(p, { account, riskPct, leverage }) {
   const maxNotional = account * leverage;
   const notional = Math.min(wanted, maxNotional);
 
-  const mmr = 1 / (2 * maxLeverage(p.coin));
+  const mmr = 1 / (2 * maxLeverage(p));
   const yourLiq = dir > 0 ? (mark * (1 - 1 / leverage)) / (1 - mmr) : (mark * (1 + 1 / leverage)) / (1 + mmr);
 
   return {
@@ -62,7 +64,7 @@ export function sizePosition(p, { account, riskPct, leverage }) {
     yourLiq,
     liqBeforeWhale: (yourLiq - whaleLiq) * dir > 0,
     liqBeforeStop: (yourLiq - stop) * dir >= 0,
-    overMaxLeverage: leverage > maxLeverage(p.coin),
+    overMaxLeverage: leverage > maxLeverage(p),
     slippage: slippageFor(p.slippage, notional),
     chasingPct: num(p.move_since_entry_pct) > 0 ? p.move_since_entry_pct : null,
   };
@@ -106,6 +108,7 @@ const row = (label, value, hint, className = "num") =>
 export function createCalculator({ withPicker = false, onPick } = {}) {
   const values = loadInputs();
   let wallet = null;
+  let flatSelection = null; // the selected whale when it has no position (web only: no picker to fall back on)
   let pickerKeys = "";
 
   const labels = {};
@@ -153,6 +156,10 @@ export function createCalculator({ withPicker = false, onPick } = {}) {
   );
 
   function renderResult() {
+    if (flatSelection) {
+      result.replaceChildren(h("p", { class: "notice" }, t("calc.selectedFlat", { name: flatSelection.label })));
+      return;
+    }
     const p = wallet?.primary;
     const r = sizePosition(p, values);
     if (r.error) {
@@ -168,7 +175,7 @@ export function createCalculator({ withPicker = false, onPick } = {}) {
           whale: price(r.whaleLiq),
         }),
       );
-    if (r.overMaxLeverage) warnings.push(t("calc.warnMaxLev", { n: maxLeverage(p.coin) }));
+    if (r.overMaxLeverage) warnings.push(t("calc.warnMaxLev", { n: maxLeverage(p) }));
     if (r.capped) warnings.push(t("calc.warnCapped", { usd: usdWhole(r.lossAtStop) }));
     if (r.slippage.status === "thin") warnings.push(t("calc.warnThin", { usd: usdWhole(r.notional) }));
     if (r.slippage.status === "beyond")
@@ -234,7 +241,10 @@ export function createCalculator({ withPicker = false, onPick } = {}) {
     pickerLabel.textContent = t("calc.wallet");
     Object.values(labels).forEach((label) => (label.textContent = t(label.dataset.labelKey)));
     const list = Array.isArray(wallets) ? wallets : [];
-    wallet = list.find((w) => w.address === selected && w.primary) ?? list.find((w) => w.primary) ?? null;
+    const chosen = list.find((w) => w.address === selected);
+    // Without a picker the user chose this whale in the list, so never silently size a different one.
+    flatSelection = !withPicker && chosen && !chosen.primary ? chosen : null;
+    wallet = flatSelection ? null : ((chosen?.primary ? chosen : null) ?? list.find((w) => w.primary) ?? null);
     if (withPicker) renderPicker(list);
     renderResult();
   }
