@@ -107,3 +107,20 @@ def test_a_changed_file_changes_the_version_and_the_page(tmp_path: Path):
         file.write("// changed\n")
     assert asset_version(web) != old_version
     assert import_map(page())["/shared/views.js"] != import_map(before)["/shared/views.js"]
+
+
+def test_editing_a_file_while_running_retires_the_old_version_without_a_restart(tmp_path: Path):
+    """No stale immutable copy against new HTML, even in development where nobody restarts the server."""
+    web = shutil.copytree(WEB, tmp_path / "web")
+    app = create_app(Settings(demo_mode=True, telegram_bot_token="", web_dir=web))
+    with TestClient(app) as client:
+        old_url = import_map(client.get("/").text)["/shared/views.js"]
+        assert client.get(old_url).headers["cache-control"] == IMMUTABLE
+
+        with (web / "shared" / "views.js").open("a", encoding="utf-8") as file:
+            file.write("// edited while running\n")
+
+        new_url = import_map(client.get("/").text)["/shared/views.js"]
+        assert new_url != old_url
+        assert client.get(new_url).headers["cache-control"] == IMMUTABLE
+        assert client.get(old_url).headers["cache-control"] == "no-cache"

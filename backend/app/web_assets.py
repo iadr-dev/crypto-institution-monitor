@@ -14,6 +14,8 @@ import re
 from pathlib import Path
 from urllib.parse import urljoin
 
+from dataclasses import dataclass
+
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 from starlette.responses import Response
@@ -78,6 +80,49 @@ def mobile_page(web_dir: Path, mobile_dir: Path) -> str:
     preloads = [_preload(url) for url in module_graph("/m/app.js", web_dir, mobile_dir)]
     html = (mobile_dir / "index.html").read_text(encoding="utf-8")
     return _fill_marker(html, [_language_preload(web_dir), *preloads])
+
+
+@dataclass(frozen=True, slots=True)
+class RenderedPages:
+    version: str
+    web_html: str
+    mobile_html: str
+
+
+class FrontendPages:
+    """The rendered pages and asset version, rebuilt whenever a UI file changes.
+
+    A cheap fingerprint (name, size, mtime of every file) is checked on each request; the content
+    hash and the HTML are only recomputed when it differs. In production the files never change, so
+    this is one stat pass per page load; in development an edited file gets a new version on the next
+    reload, so a long-cached old copy can never be served against new HTML.
+    """
+
+    def __init__(self, web_dir: Path, mobile_dir: Path) -> None:
+        self._web_dir = web_dir
+        self._mobile_dir = mobile_dir
+        self._fingerprint: tuple[tuple[str, int, int], ...] | None = None
+        self._pages: RenderedPages | None = None
+
+    def current(self) -> RenderedPages:
+        fingerprint = self._stat_fingerprint()
+        if self._pages is None or fingerprint != self._fingerprint:
+            version = asset_version(self._web_dir)
+            self._pages = RenderedPages(
+                version=version,
+                web_html=web_page(self._web_dir, self._mobile_dir, version),
+                mobile_html=mobile_page(self._web_dir, self._mobile_dir),
+            )
+            self._fingerprint = fingerprint
+        return self._pages
+
+    def _stat_fingerprint(self) -> tuple[tuple[str, int, int], ...]:
+        entries = []
+        for root in (self._web_dir, self._mobile_dir):
+            for path in sorted(p for p in root.rglob("*") if p.is_file()):
+                stat = path.stat()
+                entries.append((path.as_posix(), stat.st_size, stat.st_mtime_ns))
+        return tuple(entries)
 
 
 def page_response(request: Request, html: str) -> Response:

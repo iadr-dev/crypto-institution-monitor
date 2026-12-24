@@ -32,7 +32,7 @@ from app.services.tracker import Tracker, now_ms
 from app.telegram.bot import TelegramBot
 from app.telegram.client import TelegramClient
 from app.telegram.preferences import PreferencesStore
-from app.web_assets import asset_version, mobile_page, page_response, web_page
+from app.web_assets import FrontendPages, page_response
 
 log = logging.getLogger("app")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -130,35 +130,33 @@ class RevalidatedStaticFiles(StaticFiles):
     be kept for a year without asking again.
     """
 
-    def __init__(self, *args: Any, version: str | None = None, **kwargs: Any) -> None:
+    def __init__(self, *args: Any, version: Callable[[], str] | None = None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self._version = version
+        self._version = version  # called per request: the version follows the files on disk
 
     def file_response(
         self, full_path: PathLike[str], stat_result: stat_result, scope: Scope, status_code: int = 200
     ) -> Response:
         response = super().file_response(full_path, stat_result, scope, status_code)
         requested = QueryParams(scope["query_string"]).get("v")
-        current = self._version is not None and requested == self._version
+        current = self._version is not None and requested == self._version()
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if current else "no-cache"
         return response
 
 
 def _mount_frontends(app: FastAPI, settings: Settings) -> None:
     mobile_dir, web_dir = settings.mobile_dir, settings.web_dir
-    version = asset_version(web_dir)
-    web_html = web_page(web_dir, mobile_dir, version)
-    mobile_html = mobile_page(web_dir, mobile_dir)
+    pages = FrontendPages(web_dir, mobile_dir)
 
     @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
     @app.api_route("/index.html", methods=["GET", "HEAD"], include_in_schema=False)
     async def dashboard_page(request: Request) -> Response:
-        return page_response(request, web_html)
+        return page_response(request, pages.current().web_html)
 
     @app.api_route("/m/", methods=["GET", "HEAD"], include_in_schema=False)
     @app.api_route("/m/index.html", methods=["GET", "HEAD"], include_in_schema=False)
     async def app_page(request: Request) -> Response:
-        return page_response(request, mobile_html)
+        return page_response(request, pages.current().mobile_html)
 
     @app.get("/m", include_in_schema=False)
     async def mobile_redirect() -> RedirectResponse:
@@ -170,7 +168,7 @@ def _mount_frontends(app: FastAPI, settings: Settings) -> None:
         return FileResponse(mobile_dir / "sw.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
     app.mount("/m", RevalidatedStaticFiles(directory=mobile_dir, html=True), name="mobile")
-    app.mount("/", RevalidatedStaticFiles(directory=web_dir, html=True, version=version), name="web")
+    app.mount("/", RevalidatedStaticFiles(directory=web_dir, html=True, version=lambda: pages.current().version), name="web")
 
 
 app = create_app()
