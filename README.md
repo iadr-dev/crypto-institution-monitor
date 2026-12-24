@@ -88,7 +88,8 @@ web/                     desktop/tablet dashboard (no build step)
   shared/                api.js (SSE + fallback), format.js, theme.css. The mobile app uses these too
 mobile/                  PWA: index, app.js, manifest, service worker, icons
 scripts/start.sh, start.ps1  one-command launchers (backend + web + mobile)
-scripts/make_icons.py    regenerates PWA icons (stdlib only): uv run --no-project scripts/make_icons.py
+assets/brand/logo.png    master logo; every icon is generated from it
+scripts/make_icons.py    regenerates all icons from the logo: uv run scripts/make_icons.py
 Dockerfile, railway.json, render.yaml, .env.example
 ```
 
