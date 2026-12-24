@@ -4,7 +4,6 @@
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 
 // The module reads the browser's saved and preferred language on import.
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
@@ -21,9 +20,10 @@ const source = read("i18n.js").replaceAll(/"\.\/i18n\/([\w-]+)\.js"/g, (_, lang)
 const i18n = await import(dataUrl(source));
 
 const files = readdirSync(new URL("i18n/", shared)).map((name) => name.replace(/\.js$/, ""));
-assert.deepEqual(files.sort(), [...i18n.LANGS].sort());
+const byName = (a, b) => a.localeCompare(b);
+assert.deepEqual(files.sort(byName), [...i18n.LANGS].sort(byName));
 
-const placeholders = (text) => (text.match(/\{\w+\}/g) ?? []).sort().join(" ");
+const placeholders = (text) => (text.match(/\{\w+\}/g) ?? []).sort(byName).join(" ");
 const problems = [];
 const tables = new Map();
 for (const lang of i18n.LANGS) tables.set(lang, (await import(tableUrl(lang))).default);
@@ -55,20 +55,14 @@ for (const [lang, tags] of Object.entries(DETECTION)) {
   for (const tag of tags) assert.equal(i18n.detectLang([tag]), lang, `detectLang(${tag})`);
 }
 
-// The pages' inline preload script must pick the same table as i18n.js would.
+// The pages' inline preload script must pick the same table as i18n.js would. It is a classic script,
+// so it is imported here as a module with its pure function exported, and called directly.
 const preload = readFileSync(new URL("../web/preload-language.js", import.meta.url), "utf8");
-function preloadedTable(saved, tag) {
-  const links = [];
-  runInNewContext(preload, {
-    localStorage: { getItem: () => saved },
-    navigator: { languages: [tag] },
-    document: { querySelector: () => null, createElement: () => ({}), head: { append: (link) => links.push(link) } },
-  });
-  return links[0].href;
-}
+const { pickWhaleMonitorLanguage } = await import(dataUrl(`${preload}\nexport { pickWhaleMonitorLanguage };`));
 for (const tag of Object.values(DETECTION).flat()) {
-  assert.equal(preloadedTable(null, tag), `/shared/i18n/${i18n.detectLang([tag])}.js`, `preload for ${tag}`);
+  assert.equal(pickWhaleMonitorLanguage(null, [tag]), i18n.detectLang([tag]), `preload for ${tag}`);
 }
-for (const lang of i18n.LANGS) assert.equal(preloadedTable(lang, "ja"), `/shared/i18n/${lang}.js`, `saved ${lang}`);
+for (const lang of i18n.LANGS) assert.equal(pickWhaleMonitorLanguage(lang, ["ja"]), lang, `saved ${lang}`);
+assert.equal(pickWhaleMonitorLanguage("xx", ["ja"]), "en", "invalid saved value falls back to detection");
 
 console.log(`i18n ok: ${i18n.LANGS.length} languages, ${Object.keys(en).length} keys each`);
