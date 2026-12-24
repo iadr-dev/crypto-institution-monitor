@@ -53,8 +53,8 @@ MARKET = {
 BOOK_DEPTH = {"BTC": (400_000.0, 0.2), "ETH": (150_000.0, 0.5), "SOL": (40_000.0, 1.5), "HYPE": (20_000.0, 3.0)}
 BOOK_LEVELS = 20
 # coin -> price change over the past 24h that the fake candles show: BTC rose (longs got safer, the short
-# riskier), ETH fell, HYPE and SOL went nowhere, so the sparklines cover all three trends.
-CANDLE_DRIFT = {"BTC": 0.035, "ETH": -0.03, "HYPE": 0.0, "SOL": 0.0}
+# riskier), ETH fell, SOL rose (the closest position of Maji, a short, got riskier), HYPE went nowhere.
+CANDLE_DRIFT = {"BTC": 0.035, "ETH": -0.03, "HYPE": 0.0, "SOL": 0.03}
 CANDLE_WIGGLE = 0.006
 CANDLE_EVERY_TICKS = 30
 MARKET_EVERY_TICKS = 30
