@@ -135,17 +135,21 @@ class DemoFeed:
             if tick and tick % PHASE_EVERY_TICKS == 0:
                 self._apply_consensus_phase(CONSENSUS_PHASES[(tick // PHASE_EVERY_TICKS) % len(CONSENSUS_PHASES)])
             self._publish()
-            if tick % CANDLE_EVERY_TICKS == 0:
-                self._publish_candles()
-            if tick % MARKET_EVERY_TICKS == 0:
-                self._publish_market()
-            if tick % BOOK_EVERY_TICKS == 0:
-                self._publish_books()
-            if tick % TRACK_EVERY_TICKS == 0:
-                self._publish_tracks()
-            if tick % COHORT_EVERY_TICKS == 0:
-                self._publish_cohort()
+            self._publish_periodic(tick)
             await asyncio.sleep(TICK_S)
+
+    def _publish_periodic(self, tick: int) -> None:
+        """Slow-moving context on its own cadence, like the live feed's REST loops."""
+        schedule = (
+            (CANDLE_EVERY_TICKS, self._publish_candles),
+            (MARKET_EVERY_TICKS, self._publish_market),
+            (BOOK_EVERY_TICKS, self._publish_books),
+            (TRACK_EVERY_TICKS, self._publish_tracks),
+            (COHORT_EVERY_TICKS, self._publish_cohort),
+        )
+        for every, publish in schedule:
+            if tick % every == 0:
+                publish()
 
     def _walk_prices(self) -> None:
         for coin, price in self._prices.items():
