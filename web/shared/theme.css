@@ -1,34 +1,69 @@
-/* Design tokens shared by web and mobile. Dark-first trading-terminal palette. */
+/* Design tokens and base styles shared by web and mobile. Dark trading-terminal palette.
+   Every text colour is checked for WCAG AA (4.5:1) against --surface-1, the darkest card. */
 :root {
   color-scheme: dark;
 
-  --bg: #0b0e14;
-  --bg-raised: #121722;
-  --bg-sunken: #080a0f;
-  --line: #1f2633;
-  --line-strong: #2b3445;
-  --text: #e6e9ef;
-  --text-dim: #8a93a6;
-  --text-faint: #5b6478;
+  /* Surfaces: page, card, inset (inputs, nested blocks), hover/selected. */
+  --bg: #0a0d13;
+  --surface-1: #11161f;
+  --surface-2: #171e2a;
+  --surface-3: #1e2736;
+  --line: #232c3b;
+  --line-strong: #344156;
 
-  --long: #22c55e;
-  --short: #f43f5e;
-  --flat: #64748b;
+  --text: #e8ebf1;
+  --text-dim: #9aa3b5; /* 7.0:1 on --surface-1 */
+  --text-faint: #7f889b; /* 5.0:1 on --surface-1, the floor for small text */
+
+  --accent: #5b9dff;
+  --accent-strong: #2f6fde; /* button fill, 4.9:1 with white */
+
+  --long: #2fd178;
+  --short: #ff5a75;
 
   /* Liquidation risk bands (distance to liquidation): <10 / <25 / <50 / >=50 / none */
-  --risk-critical: #ff3b5c;
-  --risk-high: #ff8a3d;
-  --risk-medium: #e8c547;
-  --risk-low: #2dd4bf;
-  --risk-none: #475569;
+  --risk-critical: #ff4d6a;
+  --risk-high: #ff8f45;
+  --risk-medium: #f2cc4d;
+  --risk-low: #34d6c3;
+  --risk-none: #8391a7;
+
+  /* Signal tones. "Caution" is amber: worse-than-whale entry, paying funding, split consensus. */
+  --good: var(--long);
+  --caution: #fbbf24;
+  --bad: var(--short);
+  --neutral: var(--text-dim);
 
   --btc: #f7931a;
-  --btc-tint: rgba(247, 147, 26, 0.07);
+  --btc-text: #ffc27a;
+  --btc-line: #5a3a12; /* --btc at ~30% over --surface-1, opaque */
 
-  --radius: 10px;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-base: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 26px;
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+
   --radius-sm: 6px;
-  --font-ui: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --radius: 10px;
+  --radius-lg: 14px;
+
+  --font-ui:
+    "Inter", "Segoe UI", system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", Roboto,
+    sans-serif;
   --font-num: "JetBrains Mono", "SF Mono", "Cascadia Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
 }
 
 *,
@@ -43,163 +78,61 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-ui);
-  font-size: 15px;
-  line-height: 1.4;
+  font-size: var(--fs-base);
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd {
+  margin: 0;
 }
 
 a {
   color: inherit;
 }
 
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-sm);
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
 .num {
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .dim {
   color: var(--text-dim);
 }
-
 .faint {
   color: var(--text-faint);
 }
-
+.small {
+  font-size: var(--fs-sm);
+}
 .pos {
   color: var(--long);
 }
-
 .neg {
   color: var(--short);
 }
-
-/* Side pill */
-.side {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-.side-long {
-  background: rgba(34, 197, 94, 0.14);
-  color: var(--long);
-}
-.side-short {
-  background: rgba(244, 63, 94, 0.14);
-  color: var(--short);
-}
-.side-flat {
-  background: rgba(100, 116, 139, 0.18);
-  color: var(--text-dim);
-}
-
-/* BTC badge */
-.btc-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--btc);
-  color: #1a1206;
-  font-size: 11px;
-  font-weight: 800;
-  vertical-align: 2px;
-}
-
-/* Risk chip + meter */
-.risk {
-  --risk: var(--risk-none);
-}
-.risk-critical {
-  --risk: var(--risk-critical);
-}
-.risk-high {
-  --risk: var(--risk-high);
-}
-.risk-medium {
-  --risk: var(--risk-medium);
-}
-.risk-low {
-  --risk: var(--risk-low);
-}
-.risk-none {
-  --risk: var(--risk-none);
-}
-
-.risk-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--risk);
-  font-weight: 600;
-}
-.risk-chip::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--risk);
-}
-.risk-critical .risk-chip::before {
-  animation: pulse 1.4s ease-in-out infinite;
-  box-shadow: 0 0 0 0 var(--risk-critical);
-}
-
-.meter {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--line);
-  overflow: hidden;
-}
-.meter > span {
-  display: block;
-  height: 100%;
-  background: var(--risk);
-  transition: width 0.4s ease;
-}
-
-/* Feed status dot */
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--text-faint);
-  display: inline-block;
-}
-.status-live .status-dot {
-  background: var(--long);
-  box-shadow: 0 0 8px var(--long);
-}
-.status-polling .status-dot,
-.status-degraded .status-dot {
-  background: var(--risk-medium);
-}
-.status-offline .status-dot {
-  background: var(--risk-critical);
-}
-
-@keyframes pulse {
-  0% {
-    box-shadow: 0 0 0 0 rgba(255, 59, 92, 0.7);
-  }
-  70% {
-    box-shadow: 0 0 0 7px rgba(255, 59, 92, 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(255, 59, 92, 0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
-  }
+.strong {
+  font-weight: 700;
 }
 
 .sr-only {
@@ -209,4 +142,14 @@ a {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }
