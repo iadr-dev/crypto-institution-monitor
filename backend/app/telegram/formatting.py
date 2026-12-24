@@ -8,8 +8,25 @@ from datetime import UTC, datetime
 from html import escape
 
 from app.domain.alerts import POSITION_ALERTS, Alert, AlertKind
-from app.domain.models import ActionKind, ConsensusStance, ExecutionStyle, OrderKind, RiskLevel, Side
-from app.domain.views import ActionView, BtcConsensus, DashboardView, OrderView, PositionView, WalletView
+from app.domain.models import (
+    ActionKind,
+    ConsensusStance,
+    ExecutionStyle,
+    OrderKind,
+    PositioningStance,
+    RiskLevel,
+    Side,
+)
+from app.domain.smart_money import CoinPositioning
+from app.domain.views import (
+    ActionView,
+    BtcConsensus,
+    DashboardView,
+    OrderView,
+    PositionView,
+    SmartMoneyView,
+    WalletView,
+)
 
 RISK_ICON = {
     RiskLevel.CRITICAL: "🔴",
@@ -124,6 +141,37 @@ def status_message(
     footer = f"<i>{utc_clock(now)} · feed: {escape(feed.mode)}{'' if feed.connected else ' (degraded)'}</i>"
     heading = f"<b>{escape(title)}</b> <i>(closest to liquidation first)</i>"
     parts = [heading, *([consensus_line(consensus)] if consensus else []), *blocks, footer]
+    if dashboard_url:
+        parts.append(f'<a href="{escape(dashboard_url)}">Open dashboard</a>')
+    return "\n\n".join(parts)
+
+
+# --- smart money ------------------------------------------------------------------------------
+
+SMART_TOP_COINS = 5
+POSITIONING_ICON = {PositioningStance.LONG: "🟢", PositioningStance.SHORT: "🔴", PositioningStance.MIXED: "🟡"}
+
+
+def _positioning_block(row: CoinPositioning) -> str:
+    return (
+        f"{POSITIONING_ICON[row.stance]} <b>{escape(row.coin)}</b> {row.stance.value.upper()} "
+        f"· {row.long_share_pct:.0f}% long\n"
+        f"{row.long_count} long {usd(row.long_usd)} · {row.short_count} short {usd(row.short_usd)} "
+        f"· net {usd(row.net_usd, signed=True)}"
+    )
+
+
+def smart_money_message(smart: SmartMoneyView | None, dashboard_url: str = "") -> str:
+    if smart is None:
+        return "Smart-money data is still loading. Try again in a minute."
+    loaded = sum(wallet.updated_at_ms is not None for wallet in smart.wallets)
+    parts = [f"<b>Smart money</b> <i>({smart.cohort_size} traders, top {SMART_TOP_COINS} coins by size)</i>"]
+    parts += [_positioning_block(row) for row in smart.coins[:SMART_TOP_COINS]]
+    if loaded < smart.cohort_size:
+        parts.append(f"<i>Positions loaded for {loaded} of {smart.cohort_size} traders so far.</i>")
+    elif not smart.coins:
+        parts.append("No coin is held by 3 or more of them right now.")
+    parts.append(f"<i>Cohort picked {utc_clock(smart.updated_at_ms)} from {smart.candidates} candidates</i>")
     if dashboard_url:
         parts.append(f'<a href="{escape(dashboard_url)}">Open dashboard</a>')
     return "\n\n".join(parts)

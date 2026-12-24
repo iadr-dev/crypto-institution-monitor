@@ -80,6 +80,7 @@ def test_menu_matches_the_botfather_command_list():
     assert [(c.name, c.description) for c in MENU_COMMANDS] == [
         ("status", "All wallets, closest to liquidation first"),
         ("btc", "Only the 3 BTC wallets"),
+        ("smart", "Smart-money net positioning, top 5 coins"),
         ("alerts", "Turn push alerts on or off (on|off)"),
         ("mute", "Silence alerts for one wallet"),
         ("unmute", "Resume alerts for one wallet"),

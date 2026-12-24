@@ -18,7 +18,7 @@ from app.domain.alerts import Alert
 from app.domain.models import Wallet
 from app.services.tracker import Tracker, now_ms
 from app.telegram.client import TelegramApiError, TelegramClient
-from app.telegram.formatting import EXPLORER_URL, alert_message, status_message
+from app.telegram.formatting import EXPLORER_URL, alert_message, smart_money_message, status_message
 from app.telegram.preferences import PreferencesStore
 
 log = logging.getLogger(__name__)
@@ -163,6 +163,9 @@ class TelegramBot:
         btc = [w for w in dashboard.wallets if w.is_btc]
         return status_message(dashboard, btc, "BTC wallets", self._dashboard_url, dashboard.btc_consensus)
 
+    def cmd_smart(self, chat_id: int, _: str) -> str:
+        return smart_money_message(self._tracker.dashboard().smart_money, self._dashboard_url)
+
     def cmd_alerts(self, chat_id: int, argument: str) -> str:
         choice = argument.lower()
         if choice in ("on", "off"):
@@ -221,6 +224,7 @@ COMMANDS: dict[str, Command] = {
     for c in (
         Command("status", "/status", "All wallets, closest to liquidation first", TelegramBot.cmd_status),
         Command("btc", "/btc", "Only the 3 BTC wallets", TelegramBot.cmd_btc),
+        Command("smart", "/smart", "Smart-money net positioning, top 5 coins", TelegramBot.cmd_smart),
         Command("alerts", "/alerts on|off", "Turn push alerts on or off (on|off)", TelegramBot.cmd_alerts),
         Command("mute", "/mute <wallet>", "Silence alerts for one wallet", TelegramBot.cmd_mute),
         Command("unmute", "/unmute <wallet>", "Resume alerts for one wallet", TelegramBot.cmd_unmute),

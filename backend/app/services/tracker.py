@@ -30,12 +30,14 @@ from app.domain.models import (
     Wallet,
 )
 from app.domain.risk import liquidation_distance_pct
+from app.domain.smart_money import LeaderboardSelection
 from app.domain.views import (
     DashboardView,
     FeedStatus,
     ViewContext,
     build_action_view,
     build_position_view,
+    build_smart_money_view,
     build_wallet_view,
     liquidation_sort_key,
     mark_price_for,
@@ -68,6 +70,8 @@ class Tracker:
         self._orders: dict[str, tuple[OpenOrder, ...]] = {}
         self._tracks: dict[str, TrackRecord] = {}
         self._candles: dict[str, tuple[Candle, ...]] = {}  # by coin, shared by every wallet holding it
+        self._leaderboard: LeaderboardSelection | None = None
+        self._cohort_accounts: dict[str, AccountSnapshot] = {}  # by cohort wallet address
         self._feed = FeedStatus(mode="connecting", connected=False, last_message_ms=None)
         self._version = 0
         self._changed = asyncio.Event()
@@ -147,6 +151,20 @@ class Tracker:
         self._tracks[wallet.address] = record
         self._touch()
 
+    def apply_leaderboard(self, selection: LeaderboardSelection) -> None:
+        """Replace the cohort; positions of wallets that dropped out are forgotten."""
+        self._leaderboard = selection
+        members = set(self.cohort_addresses)
+        self._cohort_accounts = {a: s for a, s in self._cohort_accounts.items() if a in members}
+        self._touch()
+
+    def apply_cohort_account(self, address: str, snapshot: AccountSnapshot) -> None:
+        """Positions of a cohort wallet. Read-only: no action log, no alerts."""
+        if address not in self.cohort_addresses:
+            return
+        self._cohort_accounts[address] = snapshot
+        self._touch()
+
     def apply_actions(self, address: str, actions: Iterable[Action]) -> None:
         wallet = self.wallet(address)
         if wallet is None:
@@ -180,6 +198,10 @@ class Tracker:
         """Coins with an open position in any tracked wallet."""
         return frozenset(coin for account in self._accounts.values() for coin in account.positions)
 
+    @property
+    def cohort_addresses(self) -> tuple[str, ...]:
+        return tuple(trader.address for trader in self._leaderboard.cohort) if self._leaderboard else ()
+
     async def wait_for_change(self, since_version: int) -> int:
         while self._version == since_version:
             await self._changed.wait()
@@ -211,14 +233,18 @@ class Tracker:
             wallets=wallet_views,
             actions=action_views[:ACTION_LOG_LIMIT],
             btc_consensus=btc_consensus(wallet_views),
+            smart_money=build_smart_money_view(self._leaderboard, self._cohort_accounts, ctx)
+            if self._leaderboard
+            else None,
         )
         payload = json.dumps(asdict(view), separators=(",", ":"))
         self._cache = (self._version, view, payload)
         return view, payload
 
     def _view_context(self) -> ViewContext:
+        ranks = self._leaderboard.ranks if self._leaderboard else {}
         return ViewContext(
-            self._marks, self._mids, self._market, self._books, self._orders, self._tracks, self._candles, now_ms()
+            self._marks, self._mids, self._market, self._books, self._orders, self._tracks, self._candles, now_ms(), ranks
         )
 
     def _enrich(self, wallet: Wallet, alert: Alert) -> Alert:

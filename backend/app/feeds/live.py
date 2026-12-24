@@ -8,11 +8,14 @@ Weight budget (rest_client WeightBudget 800/min, exchange limit 1200/min per IP,
     per 60 candles, one fetch per coin however many wallets hold it, ~4 coins) ~16/min
   * track record, one wallet every 2.5 min (portfolio 20 + fills 20 + 1 per
     20 fills, up to 2000 fills)                                               ~16-56/min
-  => websocket healthy: ~115-155 weight/min
+  * smart-money cohort positions every 60 s, one wallet at a time
+    (clearinghouseState, weight 2 each, 30 wallets by default)                   ~60/min
+  => websocket healthy: ~175-215 weight/min
   * websocket down: positions every 10 s (+60), fills + ledger + open orders every 60 s
     (6 x (20+20+20) = +360 incl. fill paging), marks arrive with the 30 s market refresh
-  => worst case ~515-575 weight/min, still under the 800 budget, leaving headroom for restarts.
+  => worst case ~575-635 weight/min, still under the 800 budget, leaving headroom for restarts.
 Exit orders and marks ride the websocket (openOrders per wallet, fastAssetCtxs): no REST weight.
+The leaderboard and vault list (every 6 h) come from another host (stats_client) and cost no weight.
 """
 
 from __future__ import annotations
@@ -27,11 +30,13 @@ from typing import Any
 
 from app.domain.actions import DAY_MS
 from app.domain.history import CANDLE_INTERVAL
+from app.domain.smart_money import LeaderboardSelection, build_selection
 from app.hyperliquid.parsing import (
     parse_candles,
     parse_clearinghouse_state,
     parse_fast_asset_ctxs,
     parse_fill,
+    parse_leaderboard,
     parse_ledger_update,
     parse_many,
     parse_market_contexts,
@@ -39,8 +44,10 @@ from app.hyperliquid.parsing import (
     parse_open_order,
     parse_order_book,
     parse_track_record,
+    parse_vault_addresses,
 )
 from app.hyperliquid.rest_client import HyperliquidRestClient, HyperliquidUnavailable
+from app.hyperliquid.stats_client import HyperliquidStatsClient
 from app.hyperliquid.ws_client import HyperliquidStream, wallet_subscriptions
 from app.services.tracker import Tracker, now_ms
 
@@ -54,7 +61,19 @@ CANDLE_REFRESH_S = 5 * 60.0
 TRACK_INTERVAL_S = 15 * 60.0  # full refresh cycle; wallets are spread evenly across it
 TRACK_WARMUP_GAP_S = 5.0  # gap between wallets on the first pass, so the dashboard fills quickly but never bursts
 TRACK_WINDOW_MS = 30 * DAY_MS
+LEADERBOARD_INTERVAL_S = 6 * 3600.0
+LEADERBOARD_RETRY_S = 10 * 60.0
+COHORT_CYCLE_S = 60.0  # every cohort wallet is read once per cycle, evenly spaced
+COHORT_WAIT_S = 5.0  # while there is no cohort yet
 _REFRESH_ERRORS = (HyperliquidUnavailable, KeyError, IndexError, TypeError, ValueError)
+
+
+def _read_leaderboard(
+    leaderboard: bytes, vaults: bytes, tracked: list[str], cohort_size: int, fetched_at_ms: int
+) -> LeaderboardSelection:
+    """CPU-bound (tens of MB of JSON): run it in a worker thread."""
+    rows = parse_leaderboard(leaderboard)
+    return build_selection(rows, parse_vault_addresses(vaults), tracked, cohort_size, fetched_at_ms)
 
 
 class LiveFeed:
@@ -65,9 +84,14 @@ class LiveFeed:
         ws_url: str,
         reconcile_interval_s: float = 60.0,
         fallback_interval_s: float = 10.0,
+        *,
+        stats: HyperliquidStatsClient | None = None,  # None: no leaderboard or smart-money cohort
+        cohort_size: int = 30,
     ) -> None:
         self._tracker = tracker
         self._rest = rest
+        self._stats = stats
+        self._cohort_size = cohort_size
         self._addresses = [w.address for w in tracker.wallets]
         self._stream = HyperliquidStream(ws_url, wallet_subscriptions(self._addresses))
         self._reconcile_interval_s = reconcile_interval_s
@@ -83,6 +107,9 @@ class LiveFeed:
             group.create_task(self._every(BOOK_INTERVAL_S, self._refresh_books, "order books"))
             group.create_task(self._every(CANDLE_REFRESH_S, self._refresh_candles, "candles"))
             group.create_task(self._track_loop())
+            if self._stats:
+                group.create_task(self._leaderboard_loop(self._stats))
+                group.create_task(self._cohort_loop())
 
     # --- websocket ----------------------------------------------------------------------------
 
@@ -208,6 +235,45 @@ class LiveFeed:
             except _REFRESH_ERRORS as exc:
                 log.warning("Track record refresh failed for %s: %s", address, exc)
             await asyncio.sleep(stagger if len(loaded) == len(self._addresses) else TRACK_WARMUP_GAP_S)
+
+    async def _refresh_leaderboard(self, stats: HyperliquidStatsClient) -> None:
+        started = time.monotonic()
+        fetched_at = now_ms()
+        leaderboard = await stats.leaderboard()
+        vaults = await stats.vaults()
+        selection = await asyncio.to_thread(
+            _read_leaderboard, leaderboard, vaults, self._addresses, self._cohort_size, fetched_at
+        )
+        self._tracker.apply_leaderboard(selection)
+        log.info(
+            "Leaderboard loaded in %.1fs: %d candidates, cohort of %d",
+            time.monotonic() - started,
+            selection.candidates,
+            len(selection.cohort),
+        )
+
+    async def _leaderboard_loop(self, stats: HyperliquidStatsClient) -> None:
+        while True:
+            try:
+                await self._refresh_leaderboard(stats)
+                delay = LEADERBOARD_INTERVAL_S
+            except _REFRESH_ERRORS as exc:
+                log.warning("Leaderboard refresh failed: %s", exc)
+                delay = LEADERBOARD_RETRY_S
+            await asyncio.sleep(delay)
+
+    async def _cohort_loop(self) -> None:
+        while True:
+            addresses = self._tracker.cohort_addresses
+            if not addresses:
+                await asyncio.sleep(COHORT_WAIT_S)
+            for address in addresses:
+                try:
+                    state = await self._rest.clearinghouse_state(address)
+                    self._tracker.apply_cohort_account(address, parse_clearinghouse_state(state))
+                except _REFRESH_ERRORS as exc:
+                    log.warning("Cohort positions failed for %s: %s", address, exc)
+                await asyncio.sleep(COHORT_CYCLE_S / len(addresses))
 
     async def _every(
         self, interval_s: float, refresh: Callable[[], Awaitable[None]], label: str, run_first: bool = True
