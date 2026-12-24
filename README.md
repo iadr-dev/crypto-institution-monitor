@@ -2,7 +2,7 @@
 
 Tracks 6 Hyperliquid whale wallets and shows them in three places:
 
-- **Telegram bot.** Push alerts, plus `/status`, `/btc`, `/alerts on|off` and `/mute`.
+- **Telegram bot** ([@hl_whale_watch_bot](https://t.me/hl_whale_watch_bot)). Push alerts, plus `/status`, `/btc`, `/alerts on|off` and `/mute`.
 - **Web dashboard.** Dark theme, near real-time, sized for desktop and tablet.
 - **Mobile PWA.** Phone-first. You can add it to your home screen, and it fits a 320 px screen without sideways scrolling.
 
@@ -140,6 +140,8 @@ Run the tests with `uv run pytest`, from inside `backend/`. Add a dependency wit
 ---
 
 ## 3. Create the Telegram bot
+
+The deployed bot is **[@hl_whale_watch_bot](https://t.me/hl_whale_watch_bot)**. It is private: it answers only the chats listed in `TELEGRAM_CHAT_IDS`, and any other chat just gets its own chat id back. To run your own copy, create a bot as below.
 
 1. In Telegram, message **@BotFather** and send `/newbot`. Pick a name. Copy the **token** it gives you, which looks like `123456:ABC-...`.
 2. Start the app with `TELEGRAM_BOT_TOKEN` set and `TELEGRAM_CHAT_IDS` left empty.
