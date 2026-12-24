@@ -78,6 +78,7 @@ On top of that, each position gets an **entry check** for anyone thinking about 
 backend/
   app/
     main.py              app wiring, service supervisor, static mounts
+    web_assets.py        module preloads, content-versioned URLs and the import map
     config.py            env-var settings + the 6 wallets
     domain/              pure logic, no I/O
       models.py          Position, Action, Wallet, MarketContext, OpenOrder, enums
@@ -99,7 +100,7 @@ backend/
     services/tracker.py  state store + change notification
     telegram/            client (retries) · bot (commands, outbox) · formatting · preferences
     api/routes.py        /api/health, /api/dashboard, /api/stream
-  tests/                 100 tests: domain, parsing, intel features, history, smart money, bot, API
+  tests/                 115 tests: domain, parsing, intel features, history, smart money, web assets, bot, API
   pyproject.toml, uv.lock  dependencies (managed with uv)
 web/                     desktop/tablet dashboard (no build step)
   shared/                shared by web and mobile:
@@ -348,6 +349,8 @@ The leaderboard (40 MB) and vault list (14 MB) come from Hyperliquid's statistic
 **Recommended intervals.** Keep the defaults. Push gives about 1 s latency. In fallback mode, 10 s is the fastest interval that still leaves a 4× margin under the limit, even with other tools on the same IP. A local token bucket (`REST_WEIGHT_BUDGET_PER_MIN`) keeps us from ever triggering a 429.
 
 **Caching.** The dashboard JSON is built once per state change and served to every client from memory. The API marks it `no-store`, so a proxy never serves stale prices. The PWA caches only its app shell, never API data.
+
+**Fast page loads without a build step.** Each page lists every JavaScript module up front (`modulepreload`), so the browser downloads them in parallel instead of discovering them one by one. Only the visitor's language is downloaded, and another is fetched when they switch. On the web dashboard, every CSS/JS URL carries a content version (`?v=…`, a hash of the files). An import map applies it to module imports too, and those URLs are cached for a year. The page itself is re-checked on every load, so a deploy (or a local edit, with no restart needed) changes the version and browsers fetch the new files at once. Measured on a throttled Fast 4G connection: first visit about 1.17 s → 1.0 s to the first whale on screen, repeat visit about 1.18 s → 0.43 s, with 3 requests instead of 15. The mobile app keeps plain URLs because its service worker already serves repeat visits from its own cache.
 
 ---
 
