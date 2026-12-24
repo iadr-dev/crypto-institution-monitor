@@ -1,7 +1,7 @@
 """Async client for Hyperliquid's public `POST /info` endpoint.
 
 Rate limits (per IP): 1200 weight / minute. clearinghouseState and l2Book weigh 2; most other
-info requests weigh 20, and fill history adds weight per 20 items returned. The client spends
+info requests weigh 20; fill history adds weight per 20 items returned and candles per 60. The client spends
 from a local token bucket sized below that limit so we never trip a 429 under normal operation.
 """
 
@@ -77,6 +77,12 @@ class HyperliquidRestClient:
 
     async def l2_book(self, coin: str) -> dict[str, Any]:
         return await self._info({"type": "l2Book", "coin": coin}, WEIGHT_LIGHT)
+
+    async def candle_snapshot(self, coin: str, interval: str, start_ms: int, end_ms: int) -> list[dict[str, Any]]:
+        request = {"coin": coin, "interval": interval, "startTime": start_ms, "endTime": end_ms}
+        candles = await self._info({"type": "candleSnapshot", "req": request}, WEIGHT_STANDARD)
+        await self._budget.spend(len(candles) // 60)
+        return candles
 
     async def user_fills_by_time(self, user: str, start_ms: int) -> list[dict[str, Any]]:
         """Fills since `start_ms`, oldest first, at most 2000, partial fills aggregated."""

@@ -126,9 +126,24 @@ and whether the market can absorb you".
       { "notional_usd": 1000000, "bps": null }  // null = the visible 20-level book can't fill it
     ],
     "updated_at_ms": 1798088697018
-  }
+  },
+
+  "liq_distance_history": {         // NEW: 24h sparkline of distance to liquidation; null if the position
+                                    // has no liquidation price or the coin has no candles yet
+    "interval_ms": 1800000,         // candle size (30 m)
+    "points": [                     // oldest first: one per closed candle in the last 24h (t = candle close
+      { "t": 1798011000000, "pct": 12.4 }, // time), then a live point at render time equal to liq_distance_pct.
+      { "t": 1798012799999, "pct": null }  // pct may be null for an individual point
+    ],
+    "trend": "riskier"              // "safer" | "riskier" | "flat": last point minus first, in percentage
+  }                                 // points: > +0.5 safer, < -0.5 riskier, else flat
 }
 ```
+
+`liq_distance_history` is an approximation: each past `pct` is the candle close measured against the
+position's **current** liquidation price (size or margin changes during the day are not replayed), and
+candle closes are trade prices, not mark prices. Only the last point is exact. The UI draws it next to
+the wallet's `liq_distance_pct`, using the history of the position that has that closest distance.
 
 Order `kind` mapping from Hyperliquid `orderType`: `"Stop Market"`/`"Stop Limit"` -> `stop_loss`,
 `"Take Profit Market"`/`"Take Profit Limit"` -> `take_profit`, `"Trailing Stop Market"` ->
@@ -175,6 +190,7 @@ Exit: trailing stop, activation below 37,860
 | Funding, OI, premium, volume, oracle | REST `metaAndAssetCtxs` | 30 s | 40 |
 | Exit orders | WS `openOrders` per wallet; REST `frontendOpenOrders` at bootstrap and in fallback | push | 0 (fallback: 120 every 60 s) |
 | Track record | REST `portfolio` + `userFillsByTime` (30 d) per wallet, staggered | 15 min | ~20 |
+| 24h candles | REST `candleSnapshot` (30 m) for coins with an open position, one fetch per coin | 5 min | ~16 for 4 coins |
 | Order book | REST `l2Book` for coins with an open position | 15 s | ~16 for 4 coins |
 
 Coins are default-dex perps only: drop keys starting with `@` or `#`, or containing `/` or `:`.

@@ -9,15 +9,18 @@ from __future__ import annotations
 import asyncio
 import itertools
 import logging
+import math
 import random
 from dataclasses import dataclass
 
-from app.domain.actions import classify_position_change
+from app.domain.actions import DAY_MS, classify_position_change
+from app.domain.history import CANDLE_INTERVAL_MS
 from app.domain.models import (
     AccountSnapshot,
     Action,
     ActionKind,
     BookLevel,
+    Candle,
     MarketContext,
     OpenOrder,
     OrderBook,
@@ -49,6 +52,11 @@ MARKET = {
 # coin -> (USD resting per book level, spacing between levels in bps). SOL and HYPE are thin: $1M cannot fill.
 BOOK_DEPTH = {"BTC": (400_000.0, 0.2), "ETH": (150_000.0, 0.5), "SOL": (40_000.0, 1.5), "HYPE": (20_000.0, 3.0)}
 BOOK_LEVELS = 20
+# coin -> price change over the past 24h that the fake candles show: BTC rose (longs got safer, the short
+# riskier), ETH fell, HYPE and SOL went nowhere, so the sparklines cover all three trends.
+CANDLE_DRIFT = {"BTC": 0.035, "ETH": -0.03, "HYPE": 0.0, "SOL": 0.0}
+CANDLE_WIGGLE = 0.006
+CANDLE_EVERY_TICKS = 30
 MARKET_EVERY_TICKS = 30
 BOOK_EVERY_TICKS = 5
 TRACK_EVERY_TICKS = 60
@@ -123,6 +131,8 @@ class DemoFeed:
             if tick and tick % PHASE_EVERY_TICKS == 0:
                 self._apply_consensus_phase(CONSENSUS_PHASES[(tick // PHASE_EVERY_TICKS) % len(CONSENSUS_PHASES)])
             self._publish()
+            if tick % CANDLE_EVERY_TICKS == 0:
+                self._publish_candles()
             if tick % MARKET_EVERY_TICKS == 0:
                 self._publish_market()
             if tick % BOOK_EVERY_TICKS == 0:
@@ -146,6 +156,20 @@ class DemoFeed:
             equity = sum(p.margin_used + p.unrealized_pnl for p in positions.values()) + 250_000
             self._tracker.apply_account(address, AccountSnapshot(positions, equity, time_ms))
             self._tracker.apply_orders(address, self._exit_orders(address, book))
+
+    def _publish_candles(self) -> None:
+        """A day of closes that leads up to the current price: a steady drift plus a fixed, repeatable wiggle."""
+        time_ms = now_ms()
+        count = DAY_MS // CANDLE_INTERVAL_MS
+        for coin, price in self._prices.items():
+            candles = []
+            for i in range(count):
+                ago = (count - i) / count  # 1 at the oldest candle, approaching 0 at the newest
+                wiggle = CANDLE_WIGGLE * (math.sin(i * 0.7) + 0.5 * math.sin(i * 1.9))
+                close = price * (1 - CANDLE_DRIFT[coin] * ago + wiggle * math.sin(math.pi * ago))
+                # +1s keeps the oldest close inside the 24h window at render time
+                candles.append(Candle(time_ms - (count - i) * CANDLE_INTERVAL_MS + 1000, close))
+            self._tracker.apply_candles(coin, candles)
 
     def _publish_market(self) -> None:
         contexts = {}
