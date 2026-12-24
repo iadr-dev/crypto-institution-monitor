@@ -1,0 +1,61 @@
+# Runs before Railway deploys (enable "Wait for CI" on the Railway service so a red run blocks the deploy).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          working-directory: backend
+          python-version: "3.13" # same as the Docker image
+          enable-cache: true
+
+      - name: Install (fails if uv.lock is out of date)
+        run: uv sync --locked
+
+      - name: Run tests
+        run: uv run pytest -q
+
+  docker:
+    name: Docker build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image Railway deploys
+        run: docker build --tag whale-monitor:ci .
+
+      - name: Smoke test the container in demo mode
+        run: |
+          docker run --detach --name app --env DEMO_MODE=true --publish 8000:8000 whale-monitor:ci
+          for _ in $(seq 1 30); do
+            if curl --silent --fail http://localhost:8000/api/health; then exit 0; fi
+            sleep 1
+          done
+          docker logs app
+          exit 1
