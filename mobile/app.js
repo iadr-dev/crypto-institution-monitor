@@ -1,4 +1,4 @@
-import { connectDashboard } from "/shared/api.js";
+import { connectDashboard } from "../shared/api.js";
 import {
   RISK_LABEL,
   actionSummary,
@@ -6,12 +6,14 @@ import {
   escapeHtml,
   explorerUrl,
   meterFill,
+  otherPositionsHtml,
   percent,
+  pnlClass,
   price,
   quantity,
   startAgoTicker,
   usd,
-} from "/shared/format.js";
+} from "../shared/format.js";
 
 const FILTER_KEY = "whale-monitor.filter";
 const SEEN_KEY = "whale-monitor.seen-action";
@@ -33,7 +35,6 @@ const byFilter = (items) => (state.filter === "btc" ? items.filter((i) => i.is_b
 function card(wallet) {
   const p = wallet.primary;
   const side = wallet.side.toLowerCase();
-  const pnlClass = wallet.unrealized_pnl > 0 ? "pos" : wallet.unrealized_pnl < 0 ? "neg" : "dim";
   const others = wallet.positions.slice(1);
   const action = wallet.last_action;
 
@@ -44,12 +45,12 @@ function card(wallet) {
          <span class="dim num">${usd(p.notional_usd)}</span>
        </div>
        <div class="grid">
-         <div><span class="k">uPnL</span><span class="num ${pnlClass}">${usd(wallet.unrealized_pnl, { signed: true })}</span></div>
+         <div><span class="k">uPnL</span><span class="num ${pnlClass(wallet.unrealized_pnl)}">${usd(wallet.unrealized_pnl, { signed: true })}</span></div>
          <div><span class="k">Liq price</span><span class="num">${price(p.liquidation_price)}</span></div>
          <div><span class="k">Mark</span><span class="num">${price(p.mark_price)}</span></div>
          <div><span class="k">Leverage</span><span class="num">${p.leverage}x</span></div>
        </div>
-       ${others.length ? `<div class="more">+ ${others.map((o) => `${escapeHtml(o.coin)} ${o.side} ${usd(o.notional_usd)}`).join(", ")}</div>` : ""}`
+       ${otherPositionsHtml(others)}`
     : `<div class="row"><span class="side side-flat">Flat</span><span class="dim">No open position</span></div>`;
 
   return `
@@ -112,7 +113,7 @@ function renderStatus() {
 }
 
 function renderChrome() {
-  document.querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.filter === state.filter)));
+  document.querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.filter === state.filter)));
   document.querySelectorAll("[data-view]").forEach((b) => {
     if (b.dataset.view === state.view) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
@@ -155,5 +156,9 @@ connectDashboard(
 );
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/m/sw.js", { scope: "/m/" }).catch(() => {});
+  try {
+    await navigator.serviceWorker.register("/m/sw.js", { scope: "/m/" });
+  } catch {
+    // Offline support is optional; the app works without it.
+  }
 }

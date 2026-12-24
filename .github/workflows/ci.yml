@@ -32,11 +32,12 @@ jobs:
           python-version: "3.13" # same as the Docker image
           enable-cache: true
 
-      - name: Install (fails if uv.lock is out of date)
-        run: uv sync --locked
+      # --locked: fail if uv.lock is stale. --no-build: wheels only, never run a package's build scripts.
+      - name: Install
+        run: uv sync --locked --no-build
 
       - name: Run tests
-        run: uv run pytest -q
+        run: uv run --locked --no-build pytest -q
 
   docker:
     name: Docker build

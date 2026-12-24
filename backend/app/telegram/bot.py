@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from dataclasses import dataclass
 from html import escape
 
@@ -28,7 +28,7 @@ BATCH_WINDOW_S = 0.5
 PER_MESSAGE_GAP_S = 1.05
 OUTBOX_CAPACITY = 500
 
-Handler = Callable[["TelegramBot", int, str], Awaitable[str]]
+Handler = Callable[["TelegramBot", int, str], str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,9 +109,9 @@ class TelegramBot:
                 message = update.get("message") or {}
                 text, chat_id = message.get("text", ""), (message.get("chat") or {}).get("id")
                 if chat_id is not None and text.startswith("/"):
-                    await self._handle(chat_id, text)
+                    self._handle(chat_id, text)
 
-    async def _handle(self, chat_id: int, text: str) -> None:
+    def _handle(self, chat_id: int, text: str) -> None:
         if chat_id not in self._allowed:
             if chat_id in self._told_unauthorised:
                 return
@@ -126,7 +126,7 @@ class TelegramBot:
         name = head[1:].split("@", 1)[0].lower()
         command = COMMANDS.get(name) or COMMANDS["help"]
         try:
-            self._enqueue(chat_id, await command.handler(self, chat_id, argument.strip()))
+            self._enqueue(chat_id, command.handler(self, chat_id, argument.strip()))
         except Exception:
             log.exception("Command /%s failed", name)
             self._enqueue(chat_id, "Something went wrong handling that command. Please try again.")
@@ -154,29 +154,29 @@ class TelegramBot:
 
     # --- command handlers -------------------------------------------------------------------
 
-    async def cmd_status(self, chat_id: int, _: str) -> str:
+    def cmd_status(self, chat_id: int, _: str) -> str:
         dashboard = self._tracker.dashboard()
         return status_message(dashboard, dashboard.wallets, "All wallets", self._dashboard_url)
 
-    async def cmd_btc(self, chat_id: int, _: str) -> str:
+    def cmd_btc(self, chat_id: int, _: str) -> str:
         dashboard = self._tracker.dashboard()
         btc = [w for w in dashboard.wallets if w.is_btc]
         return status_message(dashboard, btc, "BTC wallets", self._dashboard_url)
 
-    async def cmd_alerts(self, chat_id: int, argument: str) -> str:
+    def cmd_alerts(self, chat_id: int, argument: str) -> str:
         choice = argument.lower()
         if choice in ("on", "off"):
             self._prefs.set_alerts(chat_id, choice == "on")
         state = "ON 🔔" if self._prefs.get(chat_id).alerts_enabled else "OFF 🔕"
         return f"Alerts are <b>{state}</b> for this chat.\nUse /alerts on or /alerts off."
 
-    async def cmd_mute(self, chat_id: int, argument: str) -> str:
+    def cmd_mute(self, chat_id: int, argument: str) -> str:
         return self._set_muted(chat_id, argument, muted=True)
 
-    async def cmd_unmute(self, chat_id: int, argument: str) -> str:
+    def cmd_unmute(self, chat_id: int, argument: str) -> str:
         return self._set_muted(chat_id, argument, muted=False)
 
-    async def cmd_wallets(self, chat_id: int, _: str) -> str:
+    def cmd_wallets(self, chat_id: int, _: str) -> str:
         muted = self._prefs.get(chat_id).muted
         lines = ["<b>Tracked wallets</b>"]
         for wallet in self._tracker.wallets:
@@ -186,7 +186,7 @@ class TelegramBot:
         lines.append("\nMute one with e.g. <code>/mute BTC Flip</code>")
         return "\n".join(lines)
 
-    async def cmd_help(self, chat_id: int, _: str) -> str:
+    def cmd_help(self, chat_id: int, _: str) -> str:
         lines = ["<b>Hyperliquid whale monitor</b>", ""]
         lines += [f"{escape(c.usage)} — {escape(c.description)}" for c in COMMANDS.values() if c.name != "start"]
         lines += ["", "<i>Monitoring tool only. Not financial advice.</i>"]

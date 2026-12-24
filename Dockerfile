@@ -12,7 +12,7 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /srv/backend
 # Dependencies first (cached layer), resolved exactly from the lockfile.
 COPY backend/pyproject.toml backend/uv.lock ./
-RUN uv sync --locked --no-dev
+RUN uv sync --locked --no-build --no-dev
 
 COPY backend/app app
 COPY web /srv/web

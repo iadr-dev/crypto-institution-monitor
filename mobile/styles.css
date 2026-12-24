@@ -48,7 +48,7 @@ body {
   font-size: 14px;
   font-weight: 600;
 }
-.chips button[aria-checked="true"] {
+.chips button[aria-pressed="true"] {
   border-color: var(--line-strong);
   background: #1b2230;
   color: var(--text);
@@ -226,7 +226,7 @@ main {
   color: var(--short);
 }
 .kind-flipped {
-  background: rgba(168, 85, 247, 0.16);
+  background: #2a2144; /* rgba(168, 85, 247, 0.16) over --bg-raised, opaque so contrast can be checked */
   color: #c084fc;
 }
 .kind-deposit {

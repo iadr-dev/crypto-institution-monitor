@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from functools import partial
 from typing import Any
 
 from app.domain.actions import DAY_MS
@@ -82,7 +83,7 @@ class LiveFeed:
             case "userNonFundingLedgerUpdates":
                 user = data["user"]
                 updates = data.get("nonFundingLedgerUpdates", ())
-                self._tracker.apply_actions(user, parse_many(updates, lambda u: parse_ledger_update(u, user)))
+                self._tracker.apply_actions(user, parse_many(updates, partial(parse_ledger_update, address=user)))
             case "error":
                 log.error("Websocket error message: %s", data)
 
@@ -134,4 +135,4 @@ class LiveFeed:
             fills = await self._rest.user_fills_by_time(address, since)
             ledger = await self._rest.ledger_updates(address, since)
             self._tracker.apply_actions(address, parse_many(fills, parse_fill))
-            self._tracker.apply_actions(address, parse_many(ledger, lambda u: parse_ledger_update(u, address)))
+            self._tracker.apply_actions(address, parse_many(ledger, partial(parse_ledger_update, address=address)))

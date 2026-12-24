@@ -10,11 +10,14 @@ import mimetypes
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from os import PathLike, stat_result
 
 from fastapi import FastAPI
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.responses import Response
+from starlette.types import Scope
 
 from app.api.routes import build_router
 from app.config import WALLETS, Settings
@@ -107,6 +110,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     return app
 
 
+class RevalidatedStaticFiles(StaticFiles):
+    """Static files the browser must re-check on every load.
+
+    Without a Cache-Control header browsers cache JS/CSS heuristically, so after a deploy a visitor can
+    get the new HTML with old JavaScript. `no-cache` keeps the copy but revalidates it; unchanged files
+    cost a 304 with an empty body.
+    """
+
+    def file_response(
+        self, full_path: PathLike[str], stat_result: stat_result, scope: Scope, status_code: int = 200
+    ) -> Response:
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def _mount_frontends(app: FastAPI, settings: Settings) -> None:
     mobile_dir, web_dir = settings.mobile_dir, settings.web_dir
 
@@ -119,8 +138,8 @@ def _mount_frontends(app: FastAPI, settings: Settings) -> None:
     async def service_worker() -> FileResponse:
         return FileResponse(mobile_dir / "sw.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
-    app.mount("/m", StaticFiles(directory=mobile_dir, html=True), name="mobile")
-    app.mount("/", StaticFiles(directory=web_dir, html=True), name="web")
+    app.mount("/m", RevalidatedStaticFiles(directory=mobile_dir, html=True), name="mobile")
+    app.mount("/", RevalidatedStaticFiles(directory=web_dir, html=True), name="web")
 
 
 app = create_app()

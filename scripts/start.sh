@@ -32,10 +32,10 @@ if [[ ! -f "$ROOT/.env" ]]; then
 fi
 
 cd "$ROOT/backend"
-uv sync --locked --quiet
+uv sync --locked --no-build --quiet
 
 echo "Dashboard:  http://localhost:$PORT/"
 echo "Mobile app: http://localhost:$PORT/m/"
 echo "Health:     http://localhost:$PORT/api/health"
 echo "Press Ctrl+C to stop."
-exec uv run uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --workers 1 "${RELOAD[@]}"
+exec uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --workers 1 "${RELOAD[@]}"

@@ -25,7 +25,12 @@ EXPLORER_URL = "https://app.hyperliquid.xyz/explorer/address/{address}"
 
 
 def usd(value: float, signed: bool = False) -> str:
-    sign = ("+" if value > 0 else "-" if value < 0 else "") if signed else ("-" if value < 0 else "")
+    if value < 0:
+        sign = "-"
+    elif value > 0 and signed:
+        sign = "+"
+    else:
+        sign = ""
     magnitude = abs(value)
     for threshold, suffix in ((1e9, "B"), (1e6, "M"), (1e3, "K")):
         if magnitude >= threshold:

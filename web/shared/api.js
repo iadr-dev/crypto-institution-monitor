@@ -31,7 +31,7 @@ export function connectDashboard(onData, onStatus) {
   const startPolling = () => {
     if (pollTimer || stopped) return;
     const tick = async () => onStatus((await fetchOnce()) ? "polling" : "offline");
-    tick();
+    void tick();
     pollTimer = setInterval(tick, POLL_INTERVAL_MS);
   };
 
@@ -55,12 +55,14 @@ export function connectDashboard(onData, onStatus) {
     });
   };
 
-  fetchOnce(); // fast first paint, before the stream handshake completes
+  void fetchOnce(); // fast first paint, before the stream handshake completes
   if ("EventSource" in window) openStream();
   else startPolling();
 
   // Phones suspend background tabs; refresh immediately when the user comes back.
-  const onVisible = () => document.visibilityState === "visible" && fetchOnce();
+  const onVisible = () => {
+    if (document.visibilityState === "visible") void fetchOnce();
+  };
   document.addEventListener("visibilitychange", onVisible);
 
   return () => {

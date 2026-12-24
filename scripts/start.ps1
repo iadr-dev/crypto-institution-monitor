@@ -28,14 +28,14 @@ if ($Dev) { $UvicornArgs += @("--reload", "--reload-dir", (Join-Path $Root "back
 
 Push-Location (Join-Path $Root "backend")
 try {
-    uv sync --locked --quiet
+    uv sync --locked --no-build --quiet
     if ($LASTEXITCODE -ne 0) { throw "uv sync failed" }
 
     Write-Host "Dashboard:  http://localhost:$Port/"
     Write-Host "Mobile app: http://localhost:$Port/m/"
     Write-Host "Health:     http://localhost:$Port/api/health"
     Write-Host "Press Ctrl+C to stop."
-    uv run uvicorn @UvicornArgs
+    uv run --no-sync uvicorn @UvicornArgs
 }
 finally {
     Pop-Location

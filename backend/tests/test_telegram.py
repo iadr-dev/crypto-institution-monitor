@@ -28,7 +28,9 @@ def test_usd_formatting():
 
 def test_coin_names_are_html_escaped():
     alert = Alert(AlertKind.OPENED, WALLETS[0], 0, coin="<b>X", size=1, usd_value=1e6)
-    assert "&lt;b&gt;X" in alert_message(alert) and "<b>X" not in alert_message(alert)
+    text = alert_message(alert)
+    assert "&lt;b&gt;X" in text
+    assert "<b>X" not in text
 
 
 def test_every_alert_kind_renders():
@@ -38,4 +40,5 @@ def test_every_alert_kind_renders():
         alert = Alert(kind, wallet, 0, coin="BTC", size=-5, previous_size=-4, usd_value=1e6,
                       liq_distance_pct=8.0, liquidation_price=95_000.0, action=deposit)
         text = alert_message(alert)
-        assert "BTC Short" in text and "explorer" in text
+        assert "BTC Short" in text
+        assert "explorer" in text

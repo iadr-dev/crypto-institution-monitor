@@ -55,7 +55,7 @@ class HyperliquidStream:
                     if channel in ("pong", "subscriptionResponse"):
                         continue
                     yield channel, message.get("data")
-            except (ConnectionClosed, TimeoutError, OSError) as exc:
+            except (ConnectionClosed, OSError) as exc:  # OSError includes TimeoutError
                 log.warning("Websocket dropped (%s), reconnecting", type(exc).__name__)
                 continue
             finally:

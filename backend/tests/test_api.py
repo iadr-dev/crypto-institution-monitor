@@ -13,6 +13,9 @@ def test_demo_mode_serves_dashboard_and_frontends():
         assert distances == sorted(distances)
         assert client.get("/api/health").json()["feed"] == "demo"
         assert client.get("/").status_code == 200
+        # UI files must be revalidated so a deploy never mixes new HTML with cached old JavaScript.
+        assert client.get("/app.js").headers["cache-control"] == "no-cache"
+        assert client.get("/m/app.js").headers["cache-control"] == "no-cache"
         assert client.get("/m/").status_code == 200
         assert client.get("/m/sw.js").headers["cache-control"] == "no-cache"
         assert client.get("/m/manifest.webmanifest").headers["content-type"].startswith("application/manifest+json")

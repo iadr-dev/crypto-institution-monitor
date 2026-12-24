@@ -2,7 +2,7 @@
 // App shell: stale-while-revalidate (instant load, refreshed in the background).
 // API calls: never cached, so prices are never stale.
 
-const CACHE = "whale-monitor-v2"; // bump when shell files change so installed apps refresh
+const CACHE = "whale-monitor-v3"; // bump when shell files change so installed apps refresh
 const SHELL = [
   "/m/",
   "/m/app.js",
@@ -14,35 +14,45 @@ const SHELL = [
   "/shared/theme.css",
 ];
 
-self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
-});
+async function install() {
+  const cache = await caches.open(CACHE);
+  await cache.addAll(SHELL);
+  await self.skipWaiting();
+}
 
-self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
-      .then(() => self.clients.claim()),
-  );
-});
+async function activate() {
+  const stale = (await caches.keys()).filter((key) => key !== CACHE);
+  await Promise.all(stale.map((key) => caches.delete(key)));
+  await self.clients.claim();
+}
+
+self.addEventListener("install", (event) => event.waitUntil(install()));
+self.addEventListener("activate", (event) => event.waitUntil(activate()));
+
+/** Fetch from the network and refresh the cached copy; resolves to undefined when offline. */
+async function refresh(cache, request) {
+  try {
+    const response = await fetch(request);
+    if (response.ok) await cache.put(request, response.clone());
+    return response;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Stale-while-revalidate: answer from cache at once, refresh in the background. */
+async function respond(event) {
+  const cache = await caches.open(CACHE);
+  const cached = await cache.match(event.request);
+  const network = refresh(cache, event.request);
+  event.waitUntil(network);
+  return cached ?? (await network) ?? Response.error();
+}
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/")) {
     return; // let the network handle it
   }
-  event.respondWith(
-    caches.open(CACHE).then(async (cache) => {
-      const cached = await cache.match(event.request);
-      const network = fetch(event.request)
-        .then((response) => {
-          if (response.ok) cache.put(event.request, response.clone());
-          return response;
-        })
-        .catch(() => cached);
-      event.waitUntil(network.then(() => undefined));
-      return cached || network;
-    }),
-  );
+  event.respondWith(respond(event));
 });

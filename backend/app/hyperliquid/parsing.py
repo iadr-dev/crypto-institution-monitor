@@ -7,6 +7,7 @@ https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
@@ -26,8 +27,8 @@ def _float(value: Any, default: float = 0.0) -> float:
 
 
 def _optional_float(value: Any) -> float | None:
-    parsed = _float(value, default=float("nan"))
-    return None if parsed != parsed else parsed  # NaN check
+    parsed = _float(value, default=math.nan)
+    return None if math.isnan(parsed) else parsed
 
 
 def parse_position(raw: Json) -> Position:

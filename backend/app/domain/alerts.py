@@ -62,34 +62,45 @@ class AlertEngine:
             self._baselines[wallet.address] = {c: p.size for c, p in snapshot.positions.items()}
             return []
 
-        alerts: list[Alert] = []
-        for coin in baseline.keys() | snapshot.positions.keys():
-            position = snapshot.positions.get(coin)
-            before = baseline.get(coin, 0.0)
-            after = position.size if position else 0.0
-            kind = self._position_alert_kind(before, after)
-            if kind is None:
-                continue
-            if after == 0:
-                baseline.pop(coin, None)
-                self._liq_armed.pop((wallet.address, coin), None)
-            else:
-                baseline[coin] = after
-            price = mark_prices.get(coin) or (position.implied_mark_price if position else 0.0)
-            if self._is_material(before, after, price):
-                alerts.append(
-                    Alert(
-                        kind=kind,
-                        wallet=wallet,
-                        time_ms=snapshot.time_ms,
-                        coin=coin,
-                        size=after,
-                        previous_size=before,
-                        usd_value=abs(position.position_value) if position else 0.0,
-                        liquidation_price=position.liquidation_price if position else None,
-                    )
-                )
-        return alerts
+        alerts = (
+            self._position_change(wallet, coin, baseline, snapshot, mark_prices)
+            for coin in baseline.keys() | snapshot.positions.keys()
+        )
+        return [alert for alert in alerts if alert is not None]
+
+    def _position_change(
+        self,
+        wallet: Wallet,
+        coin: str,
+        baseline: dict[str, float],
+        snapshot: AccountSnapshot,
+        mark_prices: Mapping[str, float],
+    ) -> Alert | None:
+        """Compare one coin to its baseline; move the baseline and return an alert if the change counts."""
+        position = snapshot.positions.get(coin)
+        before = baseline.get(coin, 0.0)
+        after = position.size if position else 0.0
+        kind = self._position_alert_kind(before, after)
+        if kind is None:
+            return None
+        if after == 0:
+            baseline.pop(coin, None)
+            self._liq_armed.pop((wallet.address, coin), None)
+        else:
+            baseline[coin] = after
+        price = mark_prices.get(coin) or (position.implied_mark_price if position else 0.0)
+        if not self._is_material(before, after, price):
+            return None
+        return Alert(
+            kind=kind,
+            wallet=wallet,
+            time_ms=snapshot.time_ms,
+            coin=coin,
+            size=after,
+            previous_size=before,
+            usd_value=abs(position.position_value) if position else 0.0,
+            liquidation_price=position.liquidation_price if position else None,
+        )
 
     def on_liquidation_distance(
         self, wallet: Wallet, position: Position, distance_pct: float | None, now_ms: int

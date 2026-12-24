@@ -1,4 +1,4 @@
-import { connectDashboard } from "/shared/api.js";
+import { connectDashboard } from "./shared/api.js";
 import {
   RISK_LABEL,
   actionSummary,
@@ -6,13 +6,15 @@ import {
   escapeHtml,
   explorerUrl,
   meterFill,
+  otherPositionsHtml,
   percent,
+  pnlClass,
   price,
   quantity,
   shortAddress,
   startAgoTicker,
   usd,
-} from "/shared/format.js";
+} from "./shared/format.js";
 
 const FILTER_KEY = "whale-monitor.filter";
 const STATUS_TEXT = { live: "Live", polling: "Polling", offline: "Offline" };
@@ -45,16 +47,16 @@ function walletRow(wallet) {
     ? `<div class="num">${quantity(p.size, p.coin)}</div>
        <div class="dim num">${usd(p.notional_usd)} · ${p.leverage}x</div>
        <div class="faint num small">entry ${price(p.entry_price)}</div>
-       ${others.length ? `<div class="more">+ ${others.map((o) => `${escapeHtml(o.coin)} ${o.side} ${usd(o.notional_usd)}`).join(", ")}</div>` : ""}`
+       ${otherPositionsHtml(others)}`
     : `<span class="dim">No open position</span>`;
-  const pnlClass = wallet.unrealized_pnl > 0 ? "pos" : wallet.unrealized_pnl < 0 ? "neg" : "dim";
+  const noLiquidation = p ? "No liquidation price" : "—";
   const liq = p?.liquidation_price
     ? `<div class="risk-line"><span class="risk-chip num">${percent(wallet.liq_distance_pct)}</span>
          <span class="dim">${RISK_LABEL[wallet.risk]}</span></div>
        <div class="meter"><span style="width:${meterFill(wallet.liq_distance_pct)}%"></span></div>
        <div class="dim num small">liq ${price(p.liquidation_price)}</div>
        <div class="faint num small">mark ${price(p.mark_price)}</div>`
-    : `<span class="dim">${p ? "No liquidation price" : "—"}</span>`;
+    : `<span class="dim">${noLiquidation}</span>`;
   const action = wallet.last_action;
 
   return `
@@ -65,7 +67,7 @@ function walletRow(wallet) {
       </td>
       <td data-label="Side"><span class="side side-${side}">${wallet.side}</span></td>
       <td data-label="Position">${position}</td>
-      <td data-label="uPnL" class="right num ${pnlClass}">${p ? usd(wallet.unrealized_pnl, { signed: true }) : "—"}</td>
+      <td data-label="uPnL" class="right num ${pnlClass(wallet.unrealized_pnl)}">${p ? usd(wallet.unrealized_pnl, { signed: true }) : "—"}</td>
       <td data-label="Liq. distance" class="liq">${liq}</td>
       <td data-label="Last action">
         <div>${escapeHtml(actionSummary(action))}</div>
@@ -125,7 +127,7 @@ function renderStatus() {
 
 function renderFilter() {
   document.querySelectorAll("[data-filter]").forEach((button) => {
-    button.setAttribute("aria-checked", String(button.dataset.filter === state.filter));
+    button.setAttribute("aria-pressed", String(button.dataset.filter === state.filter));
   });
 }
 

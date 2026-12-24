@@ -8,7 +8,9 @@ const SUFFIXES = [
 
 export function usd(value, { signed = false } = {}) {
   if (value == null || Number.isNaN(value)) return "—";
-  const sign = value < 0 ? "-" : signed && value > 0 ? "+" : "";
+  let sign = "";
+  if (value < 0) sign = "-";
+  else if (signed && value > 0) sign = "+";
   const magnitude = Math.abs(value);
   for (const [threshold, suffix] of SUFFIXES) {
     if (magnitude >= threshold) return `${sign}$${(magnitude / threshold).toFixed(2)}${suffix}`;
@@ -18,7 +20,9 @@ export function usd(value, { signed = false } = {}) {
 
 export function price(value) {
   if (value == null) return "—";
-  const digits = value >= 10 ? 2 : value >= 1 ? 4 : 6;
+  let digits = 6;
+  if (value >= 10) digits = 2;
+  else if (value >= 1) digits = 4;
   return `$${value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 
@@ -49,7 +53,7 @@ export function shortAddress(address) {
 }
 
 export function escapeHtml(text) {
-  return String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  return String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.codePointAt(0)};`);
 }
 
 export function explorerUrl(address) {
@@ -63,6 +67,20 @@ export const RISK_LABEL = {
   low: "Low",
   none: "No liq",
 };
+
+/** CSS class for a PnL figure: green when positive, red when negative. */
+export function pnlClass(value) {
+  if (value > 0) return "pos";
+  if (value < 0) return "neg";
+  return "dim";
+}
+
+/** "+ ETH Short $8.2K, SOL Long $1.1M" for a wallet's non-primary positions, or "" if there are none. */
+export function otherPositionsHtml(positions) {
+  if (!positions.length) return "";
+  const items = positions.map((p) => escapeHtml(p.coin) + " " + p.side + " " + usd(p.notional_usd));
+  return '<div class="more">+ ' + items.join(", ") + "</div>";
+}
 
 export function actionSummary(action) {
   if (!action) return "No activity in 24h";

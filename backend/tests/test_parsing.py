@@ -48,7 +48,9 @@ CLEARINGHOUSE = {
 def test_clearinghouse_state_parses_signed_sizes_and_null_liquidation():
     snap = parse_clearinghouse_state(CLEARINGHOUSE)
     btc, eth = snap.positions["BTC"], snap.positions["ETH"]
-    assert btc.size == -1107.83478 and btc.liquidation_price == 60600.0015113499 and btc.leverage == 8
+    assert btc.size == -1107.83478
+    assert btc.liquidation_price == 60600.0015113499
+    assert btc.leverage == 8
     assert eth.liquidation_price is None
     assert snap.account_value == 15521208.4994050004
     assert snap.time_ms == 1798014371746

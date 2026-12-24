@@ -1,7 +1,5 @@
 """Bot routing with a fake Telegram client: who gets alerts, and how commands answer."""
 
-import asyncio
-
 import pytest
 
 from app.config import WALLETS
@@ -40,13 +38,13 @@ def alert_for(label: str) -> Alert:
 
 
 def test_alerts_respect_mute_and_off_switch(bot):
-    asyncio.run(bot._handle(ALLOWED, "/mute btc flip"))
+    bot._handle(ALLOWED, "/mute btc flip")
     queued(bot)
     bot.on_alert(alert_for("BTC Flip"))
     assert queued(bot) == []
     bot.on_alert(alert_for("BTC Short"))
     assert len(queued(bot)) == 1
-    asyncio.run(bot._handle(ALLOWED, "/alerts@WhaleBot off"))
+    bot._handle(ALLOWED, "/alerts@WhaleBot off")
     queued(bot)
     bot.on_alert(alert_for("BTC Short"))
     assert queued(bot) == []
@@ -54,16 +52,20 @@ def test_alerts_respect_mute_and_off_switch(bot):
 
 def test_unknown_chats_get_their_id_once_and_no_data(bot):
     for _ in range(50):  # a stranger spamming the bot must not fill the alert outbox
-        asyncio.run(bot._handle(999, "/status"))
+        bot._handle(999, "/status")
     [(chat_id, text)] = queued(bot)
-    assert chat_id == 999 and "<code>999</code>" in text and "Short" not in text
+    assert chat_id == 999
+    assert "<code>999</code>" in text
+    assert "Short" not in text
 
 
 def test_status_and_btc_commands_render(bot):
-    asyncio.run(bot._handle(ALLOWED, "/status"))
-    asyncio.run(bot._handle(ALLOWED, "/btc"))
+    bot._handle(ALLOWED, "/status")
+    bot._handle(ALLOWED, "/btc")
     status, btc = (text for _, text in queued(bot))
-    assert "Maji" in status and "Maji" not in btc and "BTC Bottom" in btc
+    assert "Maji" in status
+    assert "Maji" not in btc
+    assert "BTC Bottom" in btc
 
 
 def test_preferences_survive_restart(tmp_path):
