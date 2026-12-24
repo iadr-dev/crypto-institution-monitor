@@ -1,0 +1,212 @@
+/* Design tokens shared by web and mobile. Dark-first trading-terminal palette. */
+:root {
+  color-scheme: dark;
+
+  --bg: #0b0e14;
+  --bg-raised: #121722;
+  --bg-sunken: #080a0f;
+  --line: #1f2633;
+  --line-strong: #2b3445;
+  --text: #e6e9ef;
+  --text-dim: #8a93a6;
+  --text-faint: #5b6478;
+
+  --long: #22c55e;
+  --short: #f43f5e;
+  --flat: #64748b;
+
+  /* Liquidation risk bands (distance to liquidation): <10 / <25 / <50 / >=50 / none */
+  --risk-critical: #ff3b5c;
+  --risk-high: #ff8a3d;
+  --risk-medium: #e8c547;
+  --risk-low: #2dd4bf;
+  --risk-none: #475569;
+
+  --btc: #f7931a;
+  --btc-tint: rgba(247, 147, 26, 0.07);
+
+  --radius: 10px;
+  --radius-sm: 6px;
+  --font-ui: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --font-num: "JetBrains Mono", "SF Mono", "Cascadia Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
+a {
+  color: inherit;
+}
+
+.num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.dim {
+  color: var(--text-dim);
+}
+
+.faint {
+  color: var(--text-faint);
+}
+
+.pos {
+  color: var(--long);
+}
+
+.neg {
+  color: var(--short);
+}
+
+/* Side pill */
+.side {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.side-long {
+  background: rgba(34, 197, 94, 0.14);
+  color: var(--long);
+}
+.side-short {
+  background: rgba(244, 63, 94, 0.14);
+  color: var(--short);
+}
+.side-flat {
+  background: rgba(100, 116, 139, 0.18);
+  color: var(--text-dim);
+}
+
+/* BTC badge */
+.btc-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--btc);
+  color: #1a1206;
+  font-size: 11px;
+  font-weight: 800;
+  vertical-align: 2px;
+}
+
+/* Risk chip + meter */
+.risk {
+  --risk: var(--risk-none);
+}
+.risk-critical {
+  --risk: var(--risk-critical);
+}
+.risk-high {
+  --risk: var(--risk-high);
+}
+.risk-medium {
+  --risk: var(--risk-medium);
+}
+.risk-low {
+  --risk: var(--risk-low);
+}
+.risk-none {
+  --risk: var(--risk-none);
+}
+
+.risk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--risk);
+  font-weight: 600;
+}
+.risk-chip::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--risk);
+}
+.risk-critical .risk-chip::before {
+  animation: pulse 1.4s ease-in-out infinite;
+  box-shadow: 0 0 0 0 var(--risk-critical);
+}
+
+.meter {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.meter > span {
+  display: block;
+  height: 100%;
+  background: var(--risk);
+  transition: width 0.4s ease;
+}
+
+/* Feed status dot */
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-faint);
+  display: inline-block;
+}
+.status-live .status-dot {
+  background: var(--long);
+  box-shadow: 0 0 8px var(--long);
+}
+.status-polling .status-dot,
+.status-degraded .status-dot {
+  background: var(--risk-medium);
+}
+.status-offline .status-dot {
+  background: var(--risk-critical);
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 59, 92, 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(255, 59, 92, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 59, 92, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

@@ -1,0 +1,19 @@
+# Render Blueprint. Note: the free plan sleeps after 15 min without inbound HTTP traffic,
+# which pauses the Telegram bot. Use plan: starter for 24/7 alerts, or see README for the
+# keep-awake workaround.
+services:
+  - type: web
+    name: whale-monitor
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: DEMO_MODE
+        value: "false"
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_IDS
+        sync: false
+      - key: PUBLIC_URL
+        sync: false

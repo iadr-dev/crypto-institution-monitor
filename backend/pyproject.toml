@@ -1,0 +1,21 @@
+[project]
+name = "whale-monitor"
+version = "1.0.0"
+description = "Hyperliquid whale monitor: Telegram alerts, web dashboard and mobile PWA"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168",
+    "uvicorn[standard]>=0.58",
+    "httpx>=0.29",
+    "websockets>=17.4",
+    "pydantic-settings>=2.16",
+]
+
+[dependency-groups]
+dev = ["pytest>=9.2"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
