@@ -11,11 +11,13 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from os import PathLike, stat_result
+from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import QueryParams
 from starlette.responses import Response
 from starlette.types import Scope
 
@@ -30,6 +32,7 @@ from app.services.tracker import Tracker, now_ms
 from app.telegram.bot import TelegramBot
 from app.telegram.client import TelegramClient
 from app.telegram.preferences import PreferencesStore
+from app.web_assets import asset_version, mobile_page, page_response, web_page
 
 log = logging.getLogger("app")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -119,23 +122,43 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 
 class RevalidatedStaticFiles(StaticFiles):
-    """Static files the browser must re-check on every load.
+    """Static files the browser must re-check on every load, unless the URL names the current content.
 
     Without a Cache-Control header browsers cache JS/CSS heuristically, so after a deploy a visitor can
     get the new HTML with old JavaScript. `no-cache` keeps the copy but revalidates it; unchanged files
-    cost a 304 with an empty body.
+    cost a 304 with an empty body. A `?v=` equal to `version` changes with the content, so that URL can
+    be kept for a year without asking again.
     """
+
+    def __init__(self, *args: Any, version: str | None = None, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._version = version
 
     def file_response(
         self, full_path: PathLike[str], stat_result: stat_result, scope: Scope, status_code: int = 200
     ) -> Response:
         response = super().file_response(full_path, stat_result, scope, status_code)
-        response.headers["Cache-Control"] = "no-cache"
+        requested = QueryParams(scope["query_string"]).get("v")
+        current = self._version is not None and requested == self._version
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if current else "no-cache"
         return response
 
 
 def _mount_frontends(app: FastAPI, settings: Settings) -> None:
     mobile_dir, web_dir = settings.mobile_dir, settings.web_dir
+    version = asset_version(web_dir)
+    web_html = web_page(web_dir, mobile_dir, version)
+    mobile_html = mobile_page(web_dir, mobile_dir)
+
+    @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+    @app.api_route("/index.html", methods=["GET", "HEAD"], include_in_schema=False)
+    async def dashboard_page(request: Request) -> Response:
+        return page_response(request, web_html)
+
+    @app.api_route("/m/", methods=["GET", "HEAD"], include_in_schema=False)
+    @app.api_route("/m/index.html", methods=["GET", "HEAD"], include_in_schema=False)
+    async def app_page(request: Request) -> Response:
+        return page_response(request, mobile_html)
 
     @app.get("/m", include_in_schema=False)
     async def mobile_redirect() -> RedirectResponse:
@@ -147,7 +170,7 @@ def _mount_frontends(app: FastAPI, settings: Settings) -> None:
         return FileResponse(mobile_dir / "sw.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
     app.mount("/m", RevalidatedStaticFiles(directory=mobile_dir, html=True), name="mobile")
-    app.mount("/", RevalidatedStaticFiles(directory=web_dir, html=True), name="web")
+    app.mount("/", RevalidatedStaticFiles(directory=web_dir, html=True, version=version), name="web")
 
 
 app = create_app()

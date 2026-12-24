@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 
 // The module reads the browser's saved and preferred language on import.
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
@@ -53,5 +54,21 @@ const DETECTION = {
 for (const [lang, tags] of Object.entries(DETECTION)) {
   for (const tag of tags) assert.equal(i18n.detectLang([tag]), lang, `detectLang(${tag})`);
 }
+
+// The pages' inline preload script must pick the same table as i18n.js would.
+const preload = readFileSync(new URL("../web/preload-language.js", import.meta.url), "utf8");
+function preloadedTable(saved, tag) {
+  const links = [];
+  runInNewContext(preload, {
+    localStorage: { getItem: () => saved },
+    navigator: { languages: [tag] },
+    document: { querySelector: () => null, createElement: () => ({}), head: { append: (link) => links.push(link) } },
+  });
+  return links[0].href;
+}
+for (const tag of Object.values(DETECTION).flat()) {
+  assert.equal(preloadedTable(null, tag), `/shared/i18n/${i18n.detectLang([tag])}.js`, `preload for ${tag}`);
+}
+for (const lang of i18n.LANGS) assert.equal(preloadedTable(lang, "ja"), `/shared/i18n/${lang}.js`, `saved ${lang}`);
 
 console.log(`i18n ok: ${i18n.LANGS.length} languages, ${Object.keys(en).length} keys each`);
