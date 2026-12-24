@@ -6,7 +6,7 @@ Tracks 6 Hyperliquid whale wallets and shows them in three places:
 - **Web dashboard.** Dark theme, near real-time, sized for desktop and tablet.
 - **Mobile PWA.** Phone-first. You can add it to your home screen, and it fits a 320 px screen without sideways scrolling.
 
-Both UIs are available in **English and 繁體中文 (zh-TW)**. Switch with the EN / 繁中 button. The default follows your browser language, and the choice is remembered.
+Both UIs are available in **English, 繁體中文 (zh-TW) and 简体中文 (zh-CN)**. Switch with the EN / 繁中 / 简中 buttons. The default follows your browser language (zh-TW / zh-HK get 繁中; zh-CN, zh-Hans and plain zh get 简中), and the choice is remembered. Wallet names can be translated too: Maji shows as 麻吉大哥 in both Chinese versions.
 
 | Label | Address | |
 |---|---|---|
@@ -31,7 +31,7 @@ Wallets are sorted with the one closest to liquidation first.
 On top of that, each position gets an **entry check** for anyone thinking about copying it. See [Reading the dashboard](#reading-the-dashboard) for what each signal means:
 
 - **Since whale entry:** how far price has moved since the whale got in. "Chasing" means you'd get a worse price than they did.
-- **Whale liquidation runway:** how far price can move against them before they are liquidated (uses the exchange **mark** price).
+- **Whale liquidation runway:** how far price can move against them before they are liquidated (uses the exchange **mark** price), with a **24-hour sparkline** in the whale list: green when the distance is growing (safer), red when shrinking (riskier), with a dashed line at the 10% alert level.
 - **Funding for this side:** whether holding this side currently pays or receives funding, as %/h and APR.
 - **Cost to copy:** estimated slippage to copy at $10k / $100k / $1M, from the live order book.
 - **Nearest whale exit:** their stop-loss, take-profit or trailing-stop orders, with distance.
@@ -98,12 +98,12 @@ backend/
     services/tracker.py  state store + change notification
     telegram/            client (retries) · bot (commands, outbox) · formatting · preferences
     api/routes.py        /api/health, /api/dashboard, /api/stream
-  tests/                 62 tests: domain, parsing, intel features, bot, API
+  tests/                 72 tests: domain, parsing, intel features, history, bot, API
   pyproject.toml, uv.lock  dependencies (managed with uv)
 web/                     desktop/tablet dashboard (no build step)
   shared/                shared by web and mobile:
                            api.js (SSE + fallback) · dom.js (safe DOM builder, no HTML strings)
-                           views.js (components) · calculator.js · i18n.js (EN / zh-TW)
+                           views.js (components) · sparkline.js · calculator.js · i18n.js (EN / zh-TW / zh-CN)
                            format.js · theme.css (tokens) · components.css
 mobile/                  PWA: index, app.js, manifest, service worker, icons
 scripts/start.sh, start.ps1  one-command launchers (backend + web + mobile)
@@ -216,7 +216,7 @@ Pick a whale on the left (or tap a card on the phone) to open its detail. **Over
 | Signal | What it tells you | Good sign | Caution |
 |---|---|---|---|
 | Since whale entry | Price move since the whale's average entry, signed in their favour | "Better": the price is now better than theirs | "Chasing": they are in profit, you'd enter worse |
-| Whale liquidation runway | % move against the whale before liquidation, measured from the exchange **mark** price | Far away | Under 10%: a liquidation cascade could move price against you |
+| Whale liquidation runway | % move against the whale before liquidation, measured from the exchange **mark** price. It describes the whale's closest-to-liquidation position, whose coin is named if it isn't the main one | Far away, sparkline green | Under 10%, or a red falling sparkline: a liquidation cascade could move price against you |
 | Funding for this side | Hourly funding for the whale's side, and the APR | "Receives": you'd be paid to hold | "Pays": holding costs you every hour |
 | Cost to copy | Slippage to fill $10k / $100k / $1M on the same side, from the 20-level order book | A few bps | "Book too thin": the visible book can't fill that size |
 | Nearest whale exit | Their closest stop-loss, take-profit or trailing stop, and its distance | — | A close stop: the whale may be out soon |
@@ -229,6 +229,8 @@ Pick a whale on the left (or tap a card on the phone) to open its detail. **Over
 - Size = account × risk % ÷ stop distance, capped at account × leverage.
 - Your liquidation price is estimated for isolated margin, with maintenance margin = 1 / (2 × the coin's max leverage) from Hyperliquid's market data.
 - It warns when your liquidation would come before your stop or the whale's, when leverage exceeds the coin's limit, when the size can't be filled from the book, and when you'd be chasing.
+
+The **24-hour sparkline** is rebuilt from Hyperliquid's 30-minute price candles and the whale's *current* liquidation price, so it is complete right after a restart. If the whale added margin or resized during the day, the earlier part of the line is an approximation. It always ends at the live value shown beside it.
 
 These are estimates to support your own judgement, not trading advice.
 
@@ -309,7 +311,7 @@ Hyperliquid allows **1200 request weight per minute per IP**. `clearinghouseStat
 
 | Mode | What runs | REST weight/min |
 |---|---|---|
-| WebSocket healthy (normal) | Position re-check every 60 s, market stats every 30 s, order books for held coins every 15 s, one wallet's track record every 2.5 min | ~100–140 |
+| WebSocket healthy (normal) | Position re-check every 60 s, market stats every 30 s, order books for held coins every 15 s, 24h candles for held coins every 5 min, one wallet's track record every 2.5 min | ~115–155 |
 | WebSocket down (fallback) | The above, plus positions every 10 s and fills, ledger and open orders every 60 s | ~500–560 |
 | Startup | One-time load of positions, market stats, open orders and 24h of history | ~400 once |
 
