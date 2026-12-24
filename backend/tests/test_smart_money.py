@@ -1,6 +1,7 @@
 """Smart money: cohort rules, ranking, per-coin positioning, the download parsers and the /smart text."""
 
 import json
+import random
 from dataclasses import asdict, replace
 
 import pytest
@@ -19,6 +20,7 @@ from app.domain.smart_money import (
     rank_by_month_pnl,
     select_cohort,
 )
+from app.feeds.demo_smart import DemoSmartMoney
 from app.hyperliquid.parsing import parse_leaderboard, parse_vault_addresses
 from app.services.tracker import Tracker
 from app.telegram.formatting import smart_money_message
@@ -207,3 +209,18 @@ def test_smart_text_lists_positioning_per_coin():
     text = smart_money_message(tracker.dashboard().smart_money)
     assert "🟢 <b>BTC</b> LONG · 94% long\n2 long $150.00M · 1 short $10.00M · net +$140.00M" in text
     print(text)
+
+
+def test_demo_data_covers_every_stance_and_badge_tone():
+    tracker = Tracker(WALLETS, AlertEngine(AlertThresholds(), started_ms=0))
+    demo = DemoSmartMoney(tracker.wallets, random.Random(1))
+    tracker.apply_leaderboard(demo.selection(1_000))
+    for address, snapshot in demo.accounts({"BTC": 87_000, "ETH": 2_950, "HYPE": 26, "SOL": 125}, 1_000).items():
+        tracker.apply_cohort_account(address, snapshot)
+    dashboard = tracker.dashboard()
+    percentiles = [w.leaderboard.percentile for w in dashboard.wallets if w.leaderboard]
+    assert {c.stance for c in dashboard.smart_money.coins} == set(PositioningStance)
+    assert len(dashboard.smart_money.coins) > 5
+    assert max(percentiles) >= 99
+    assert min(percentiles) <= 10
+    assert len(percentiles) == len(WALLETS) - 1
